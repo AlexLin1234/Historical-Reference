@@ -4,9 +4,21 @@ import { MUSEUM_CITATIONS, MUSEUM_LABELS } from '@/lib/constants';
 import { dateFit, formatYearRange } from '@/lib/dates';
 import { guessKitSlot, KIT_SLOTS, type KitSlot } from '@/lib/search/categories';
 
-function sentence(text: string | null | undefined): string | null {
-  const t = (text || '').replace(/\s+/g, ' ').trim().replace(/[.;,]+$/, '');
-  return t ? t : null;
+/**
+ * One part of a citation: whitespace collapsed, a trailing ";" or "," dropped
+ * (a trailing "." is kept, since it usually ends an abbreviation such as
+ * "18th c."), and the first letter capitalised because each part starts a
+ * sentence.
+ */
+function sentence(text: string | null | undefined, capitalise = true): string | null {
+  const t = String(text ?? '').replace(/\s+/g, ' ').trim().replace(/[;,\s]+$/, '');
+  if (!t) return null;
+  return capitalise ? t.charAt(0).toUpperCase() + t.slice(1) : t;
+}
+
+/** Join citation parts with ". ", without doubling a part's own full stop. */
+function joinSentences(parts: string[]): string {
+  return parts.reduce((out, p, i) => (i === 0 ? p : `${out}${/[.!?]$/.test(out) ? '' : '.'} ${p}`), '');
 }
 
 function hostOf(url: string): string | null {
@@ -33,15 +45,16 @@ export function buildCitation(artifact: NormalizedArtifact, accessed: Date = new
     (artifact.source === 'scraped' ? hostOf(artifact.sourceUrl) : MUSEUM_LABELS[artifact.source]);
 
   const parts = [
-    [sentence(artifact.title), sentence(artifact.date)].filter(Boolean).join(', '),
+    [sentence(artifact.title), sentence(artifact.date, false)].filter(Boolean).join(', '),
     sentence(artifact.artist) ?? sentence(artifact.culture),
     sentence(artifact.medium),
     [holder, artifact.accessionNumber ? `acc. no. ${artifact.accessionNumber}` : null]
       .filter(Boolean)
       .join(', '),
-  ].filter(Boolean);
+  ].filter((p): p is string => Boolean(p));
 
-  return `${parts.join('. ')}. ${artifact.sourceUrl} (accessed ${formatAccessDate(accessed)}).`;
+  const body = joinSentences(parts);
+  return `${body}${/[.!?]$/.test(body) ? '' : '.'} ${artifact.sourceUrl} (accessed ${formatAccessDate(accessed)}).`;
 }
 
 export function slotOf(artifact: SavedArtifact): KitSlot {
@@ -95,7 +108,8 @@ export function impressionToMarkdown(
   const lines: string[] = [`# ${impression.name}`, ''];
   const dates = impressionDates(impression);
   if (dates) lines.push(`**Portrayal dates:** ${dates}`, '');
-  if (impression.description.trim()) lines.push(impression.description.trim(), '');
+  const description = String(impression.description ?? '').trim();
+  if (description) lines.push(description, '');
   lines.push(`_Kit documentation — ${artifacts.length} museum reference${artifacts.length === 1 ? '' : 's'}, compiled ${formatAccessDate(accessed)}._`, '');
 
   for (const [slot, items] of groupBySlot(artifacts)) {
@@ -105,7 +119,8 @@ export function impressionToMarkdown(
       lines.push(`${i + 1}. ${buildCitation(a, accessed)}`);
       if (fit.fit !== 'undated') lines.push(`   - Date check: ${fit.label}`);
       if (a.dimensions) lines.push(`   - Dimensions: ${a.dimensions.replace(/\s+/g, ' ').trim()}`);
-      if (a.notes.trim()) lines.push(`   - Notes: ${a.notes.trim().replace(/\n+/g, ' ')}`);
+      const notes = String(a.notes ?? '').trim();
+      if (notes) lines.push(`   - Notes: ${notes.replace(/\n+/g, ' ')}`);
     });
     lines.push('');
   }

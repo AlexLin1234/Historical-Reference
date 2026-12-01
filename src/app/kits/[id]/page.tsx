@@ -4,15 +4,10 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ArrowLeft, Check, Copy, Download, Pencil, Printer, Search, Trash2, X } from 'lucide-react';
-import type { SavedArtifact } from '@/types/collection';
+import type { Impression, SavedArtifact } from '@/types/collection';
 import { useCollection } from '@/hooks/useCollection';
 import { useCopy } from '@/hooks/useCopy';
-import {
-  deleteImpression,
-  setArtifactInImpression,
-  updateImpression,
-  updateSavedArtifact,
-} from '@/lib/storage';
+import { deleteImpression, setArtifactInImpression, updateImpression, updateSavedArtifact } from '@/lib/storage';
 import {
   buildCitation,
   describeFit,
@@ -21,38 +16,26 @@ import {
   impressionToMarkdown,
   slotOf,
 } from '@/lib/citation';
-import { KIT_SLOTS } from '@/lib/search/categories';
-import { searchHref } from '@/lib/search/url';
-import { periodFor } from '@/lib/search/url';
-import { SEARCH_SOURCE_IDS } from '@/lib/constants';
+import { KIT_SLOTS, type KitSlot } from '@/lib/search/categories';
+import { getRegion } from '@/lib/search/regions';
+import { periodSearchHref } from '@/lib/kitSearch';
 import { ImpressionForm } from '@/components/kits/ImpressionForm';
 import { FitBadge } from '@/components/kits/FitBadge';
 import { ArtifactImage } from '@/components/artifact/ArtifactImage';
 import { artifactHref } from '@/components/artifact/ArtifactCard';
 import { ErrorMessage } from '@/components/ui/ErrorMessage';
-import type { Impression } from '@/types/collection';
+import { NotesField } from '@/components/kits/NotesField';
 
 const buttonClass =
   'inline-flex items-center gap-2 rounded-lg border border-black/20 px-3 py-2 text-sm font-medium transition-colors hover:bg-black/5 dark:border-white/20 dark:hover:bg-white/5';
 
 /** Kit areas that should normally be evidenced; used for the gaps list. */
-const CORE_SLOTS = [
+const CORE_SLOTS: { slot: KitSlot; query: string }[] = [
   { slot: 'Headwear & helmets', query: 'hat' },
-  { slot: 'Clothing', query: 'clothing' },
+  { slot: 'Clothing', query: '' },
   { slot: 'Footwear & legwear', query: 'shoe' },
   { slot: 'Belts, bags & accessories', query: 'belt' },
-] as const;
-
-function periodSearchHref(imp: Impression, query: string): string {
-  return searchHref({
-    query,
-    timePeriod:
-      imp.startYear !== null && imp.endYear !== null ? periodFor(imp.startYear, imp.endYear) : null,
-    category: null,
-    sources: SEARCH_SOURCE_IDS,
-    hasImage: true,
-  });
-}
+];
 
 function KitEntry({ artifact, impression }: { artifact: SavedArtifact; impression: Impression }) {
   const fit = describeFit(artifact, impression);
@@ -99,12 +82,10 @@ function KitEntry({ artifact, impression }: { artifact: SavedArtifact; impressio
 
         {/* Screen: editable. Print: plain text, only when there is something to show. */}
         <div className="grid gap-2 sm:grid-cols-[1fr_auto] print:hidden">
-          <textarea
+          <NotesField
             key={artifact.id}
-            defaultValue={artifact.notes}
-            onBlur={(e) => {
-              if (e.target.value !== artifact.notes) updateSavedArtifact(artifact.id, { notes: e.target.value });
-            }}
+            artifactId={artifact.id}
+            value={artifact.notes}
             rows={2}
             maxLength={4000}
             aria-label={`Notes on ${artifact.title}`}
@@ -124,7 +105,7 @@ function KitEntry({ artifact, impression }: { artifact: SavedArtifact; impressio
             ))}
           </select>
         </div>
-        {artifact.notes.trim() && (
+        {String(artifact.notes ?? '').trim() && (
           <p className="hidden whitespace-pre-line text-xs print:block">
             <span className="font-medium">Notes:</span> {artifact.notes}
           </p>
@@ -211,6 +192,7 @@ export default function ImpressionPage() {
             <h1 className="text-3xl font-bold">{impression.name}</h1>
             <p className="mt-1 text-steel dark:text-steel-light">
               {dates ? `Portrayal dates: ${dates}` : 'No target dates set'}
+              {getRegion(impression.region) ? ` · ${getRegion(impression.region)!.label}` : ''}
             </p>
             {impression.description && (
               <p className="mt-2 max-w-2xl whitespace-pre-line">{impression.description}</p>
@@ -270,7 +252,7 @@ export default function ImpressionPage() {
             {gaps.map((g) => (
               <Link
                 key={g.slot}
-                href={periodSearchHref(impression, g.query)}
+                href={periodSearchHref(impression, g.query, g.slot)}
                 className="inline-flex items-center gap-1.5 rounded-full border border-black/15 px-3 py-1 transition-colors hover:border-brass hover:text-brass dark:border-white/20 dark:hover:border-brass-light dark:hover:text-brass-light"
               >
                 <Search size={13} aria-hidden />

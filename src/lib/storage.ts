@@ -1,5 +1,6 @@
 import type { NormalizedArtifact } from '@/types/artifact';
 import type { Impression, SavedArtifact, SessionCollection } from '@/types/collection';
+import { getRegion } from '@/lib/search/regions';
 
 export const STORAGE_KEY = 'reenactors-reference-collection';
 const SCHEMA_VERSION = 2;
@@ -18,8 +19,43 @@ export const EMPTY_COLLECTION: SessionCollection = Object.freeze({
   updatedAt: '',
 }) as SessionCollection;
 
-/** Bring older saved data forward instead of discarding the user's collection. */
-function migrate(parsed: unknown): SessionCollection | null {
+const str = (v: unknown): string => (typeof v === 'string' ? v : v == null ? '' : String(v));
+const year = (v: unknown): number | null => (Number.isInteger(v) ? (v as number) : null);
+const strings = (v: unknown): string[] =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+
+function cleanArtifact(a: SavedArtifact): SavedArtifact {
+  return {
+    ...a,
+    notes: str(a.notes),
+    tags: strings(a.tags),
+    dateEarliest: year(a.dateEarliest),
+    dateLatest: year(a.dateLatest),
+    kitSlot: typeof a.kitSlot === 'string' ? a.kitSlot : undefined,
+  };
+}
+
+function cleanImpression(i: Impression): Impression {
+  const now = new Date().toISOString();
+  return {
+    id: i.id,
+    name: str(i.name) || 'Untitled impression',
+    description: str(i.description),
+    startYear: year(i.startYear),
+    endYear: year(i.endYear),
+    region: typeof i.region === 'string' && getRegion(i.region) ? i.region : null,
+    artifactIds: strings(i.artifactIds),
+    createdAt: str(i.createdAt) || now,
+    updatedAt: str(i.updatedAt) || now,
+  };
+}
+
+/**
+ * Bring older saved data forward instead of discarding the user's collection,
+ * and coerce imported files into shape so a hand-edited or foreign export
+ * cannot crash the kit pages.
+ */
+export function migrate(parsed: unknown): SessionCollection | null {
   if (!parsed || typeof parsed !== 'object') return null;
   const data = parsed as Partial<SessionCollection>;
   if (!Array.isArray(data.artifacts)) return null;
@@ -27,11 +63,15 @@ function migrate(parsed: unknown): SessionCollection | null {
   return {
     version: SCHEMA_VERSION,
     artifacts: data.artifacts
-      .filter((a) => a && typeof a.id === 'string')
-      .map((a) => ({ ...a, notes: a.notes ?? '', tags: Array.isArray(a.tags) ? a.tags : [] })),
-    impressions: Array.isArray(data.impressions) ? data.impressions : [],
-    createdAt: data.createdAt || now,
-    updatedAt: data.updatedAt || now,
+      .filter((a) => a && typeof a === 'object' && typeof a.id === 'string')
+      .map(cleanArtifact),
+    impressions: Array.isArray(data.impressions)
+      ? data.impressions
+          .filter((i) => i && typeof i === 'object' && typeof i.id === 'string')
+          .map(cleanImpression)
+      : [],
+    createdAt: str(data.createdAt) || now,
+    updatedAt: str(data.updatedAt) || now,
   };
 }
 
@@ -158,11 +198,12 @@ export function clearCollection(): void {
 // ── Impressions ──────────────────────────────────────────────────────────────
 
 export function createImpression(
-  input: Pick<Impression, 'name' | 'description' | 'startYear' | 'endYear'>
+  input: Pick<Impression, 'name' | 'description' | 'startYear' | 'endYear'> & { region?: string | null }
 ): Impression {
   const now = new Date().toISOString();
   const impression: Impression = {
     ...input,
+    region: input.region ?? null,
     id: newId('imp'),
     artifactIds: [],
     createdAt: now,
@@ -174,7 +215,7 @@ export function createImpression(
 
 export function updateImpression(
   id: string,
-  patch: Partial<Pick<Impression, 'name' | 'description' | 'startYear' | 'endYear'>>
+  patch: Partial<Pick<Impression, 'name' | 'description' | 'startYear' | 'endYear' | 'region'>>
 ): void {
   update((c) => ({
     ...c,
@@ -235,7 +276,7 @@ export function importCollectionFromJSON(json: string): { artifacts: number; imp
       (a) => typeof a.title === 'string' && typeof a.sourceUrl === 'string' && !haveArtifacts.has(a.id)
     );
     const impressions = incoming.impressions.filter(
-      (i) => i && typeof i.id === 'string' && Array.isArray(i.artifactIds) && !haveImpressions.has(i.id)
+      (i) => !haveImpressions.has(i.id)
     );
     addedArtifacts = artifacts.length;
     addedImpressions = impressions.length;
@@ -248,11 +289,12 @@ export function importCollectionFromJSON(json: string): { artifacts: number; imp
   return { artifacts: addedArtifacts, impressions: addedImpressions };
 }
 
-function csvCell(value: unknown): string {
-  let str = value == null ? '' : Array.isArray(value) ? value.join('; ') : String(value);
-  // Neutralise spreadsheet formula injection from scraped / third-party text.
-  if (/^[=+\-@\t\r]/.test(str)) str = `'${str}`;
-  return `"${str.replace(/"/g, '""')}"`;
+export function csvCell(value: unknown): string {
+  let text = value == null ? '' : Array.isArray(value) ? value.join('; ') : String(value);
+  // Neutralise spreadsheet formula injection from scraped / third-party text,
+  // but leave plain numbers alone so BCE years (-500) stay numeric.
+  if (/^[=+\-@\t\r]/.test(text) && !/^-?\d+(\.\d+)?$/.test(text)) text = `'${text}`;
+  return `"${text.replace(/"/g, '""')}"`;
 }
 
 export function exportCollectionAsCSV(): string {
