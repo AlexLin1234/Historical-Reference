@@ -2,12 +2,14 @@
 
 import { useState, FormEvent } from 'react';
 import { REENACTMENT_ERAS } from '@/lib/constants';
+import { REGIONS } from '@/lib/search/regions';
 
 export interface ImpressionDraft {
   name: string;
   description: string;
   startYear: number | null;
   endYear: number | null;
+  region: string | null;
 }
 
 const fieldClass =
@@ -24,7 +26,7 @@ export function ImpressionForm({
   onSubmit,
   onCancel,
 }: {
-  initial?: ImpressionDraft;
+  initial?: Omit<ImpressionDraft, 'region'> & { region?: string | null };
   submitLabel: string;
   onSubmit: (draft: ImpressionDraft) => void;
   onCancel?: () => void;
@@ -33,6 +35,7 @@ export function ImpressionForm({
   const [description, setDescription] = useState(initial?.description ?? '');
   const [from, setFrom] = useState(initial?.startYear == null ? '' : String(initial.startYear));
   const [to, setTo] = useState(initial?.endYear == null ? '' : String(initial.endYear));
+  const [region, setRegion] = useState(initial?.region ?? '');
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = (e: FormEvent) => {
@@ -43,7 +46,7 @@ export function ImpressionForm({
     if (a === undefined || b === undefined) return setError('Years must be whole numbers (use a minus sign for BCE).');
     if (a !== null && b !== null && a > b) return setError('The start year must not be after the end year.');
     setError(null);
-    onSubmit({ name: name.trim(), description: description.trim(), startYear: a ?? b, endYear: b ?? a });
+    onSubmit({ name: name.trim(), description: description.trim(), startYear: a ?? b, endYear: b ?? a, region: region || null });
   };
 
   return (
@@ -99,6 +102,20 @@ export function ImpressionForm({
           </label>
           <input id="imp-to" inputMode="numeric" value={to} onChange={(e) => setTo(e.target.value)} placeholder="1487" className={fieldClass} />
         </div>
+      </div>
+
+      <div>
+        <label htmlFor="imp-region" className="mb-1 block text-sm font-medium">
+          Region <span className="font-normal text-steel dark:text-steel-light">(optional, narrows kit searches)</span>
+        </label>
+        <select id="imp-region" value={region} onChange={(e) => setRegion(e.target.value)} className={fieldClass}>
+          <option value="">Anywhere</option>
+          {REGIONS.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.label}
+            </option>
+          ))}
+        </select>
       </div>
 
       <div>

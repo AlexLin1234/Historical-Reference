@@ -18,6 +18,8 @@ export interface Impression {
   description: string;
   startYear: number | null;
   endYear: number | null;
+  /** Region id from `src/lib/search/regions.ts`, used to narrow kit searches. */
+  region?: string | null;
   artifactIds: string[];
   createdAt: string;
   updatedAt: string;

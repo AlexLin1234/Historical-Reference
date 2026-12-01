@@ -163,14 +163,44 @@ const SLOT_KEYWORDS: [KitSlot, string[]][] = [
 
 const slotSets = SLOT_KEYWORDS.map(([slot, words]) => [slot, new Set(words.map(normalizeTerm))] as const);
 
+/**
+ * Department-level labels some museums put in both `type` and `classification`
+ * (Cleveland gives every sword and helmet "Arms and Armor"). They say nothing
+ * about where a piece sits in a kit, so they are only used when nothing more
+ * specific matches.
+ */
+const BROAD_LABELS = /\b(arms (and|&) armou?r|costumes? (and|&) accessories|textiles?|costumes?)\b/gi;
+
+function slotTokens(text: string): string[] {
+  return tokenize(text).map(normalizeTerm);
+}
+
+function firstSlot(tokens: string[]): KitSlot | null {
+  for (const [slot, set] of slotSets) {
+    if (tokens.some((t) => set.has(t))) return slot;
+  }
+  return null;
+}
+
 /** Best-guess kit slot from the object's type and title. */
 export function guessKitSlot(a: NormalizedArtifact): KitSlot {
-  const primary = tokenize([a.objectType, a.classification].filter(Boolean).join(' ')).map(normalizeTerm);
-  const title = tokenize(a.title).map(normalizeTerm);
-  for (const tokens of [primary, title]) {
-    for (const [slot, set] of slotSets) {
-      if (tokens.some((t) => set.has(t))) return slot;
-    }
+  const fields = [a.objectType, a.classification].filter((f): f is string => Boolean(f));
+  const specific = fields.map((f) => f.replace(BROAD_LABELS, ' ')).join(' ');
+  const broad = fields.join(' ');
+  for (const text of [specific, a.title ?? '', broad]) {
+    const slot = firstSlot(slotTokens(text));
+    if (slot) return slot;
   }
   return 'Other references';
 }
+
+/** Search category that best covers a kit slot (for "find more" links). */
+export const SLOT_CATEGORY: Partial<Record<KitSlot, string>> = {
+  'Headwear & helmets': 'textiles',
+  'Body armour': 'arms-armor',
+  Clothing: 'textiles',
+  'Footwear & legwear': 'textiles',
+  Weapons: 'arms-armor',
+  'Jewellery & dress fittings': 'metalwork',
+  'Pictorial evidence': 'paintings',
+};

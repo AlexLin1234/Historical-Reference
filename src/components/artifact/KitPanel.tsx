@@ -4,9 +4,10 @@ import Link from 'next/link';
 import { Shirt } from 'lucide-react';
 import type { NormalizedArtifact } from '@/types/artifact';
 import { useCollection } from '@/hooks/useCollection';
-import { saveArtifact, setArtifactInImpression, updateSavedArtifact } from '@/lib/storage';
+import { saveArtifact, setArtifactInImpression } from '@/lib/storage';
 import { describeFit, impressionDates } from '@/lib/citation';
 import { FitBadge } from '@/components/kits/FitBadge';
+import { NotesField } from '@/components/kits/NotesField';
 
 /**
  * On an artifact page: research notes plus which impressions (kits) the piece
@@ -72,13 +73,11 @@ export function KitPanel({ artifact }: { artifact: NormalizedArtifact }) {
           <label htmlFor="artifact-notes" className="mb-1 block text-sm font-medium">
             My notes
           </label>
-          <textarea
+          <NotesField
             id="artifact-notes"
             key={saved.id}
-            defaultValue={saved.notes}
-            onBlur={(e) => {
-              if (e.target.value !== saved.notes) updateSavedArtifact(saved.id, { notes: e.target.value });
-            }}
+            artifactId={saved.id}
+            value={saved.notes}
             rows={3}
             maxLength={4000}
             placeholder="Construction details, what to copy, where it differs from your kit…"
