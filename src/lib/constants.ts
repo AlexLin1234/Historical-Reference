@@ -83,6 +83,9 @@ export const SEARCH_SOURCES: SourceInfo[] = [
   { id: 'chicago', label: 'Art Institute of Chicago', shortLabel: 'Chicago', dialect: 'us', citation: 'The Art Institute of Chicago' },
   { id: 'mia', label: 'Minneapolis Institute of Art', shortLabel: 'Mia', dialect: 'us', citation: 'Minneapolis Institute of Art' },
   { id: 'europeana', label: 'Europeana (European museums)', shortLabel: 'Europeana', dialect: 'uk', citation: 'Europeana' },
+  { id: 'smk', label: 'SMK – National Gallery of Denmark', shortLabel: 'SMK', dialect: 'uk', citation: 'Statens Museum for Kunst (SMK), Copenhagen' },
+  { id: 'wellcome', label: 'Wellcome Collection', shortLabel: 'Wellcome', dialect: 'uk', citation: 'Wellcome Collection, London' },
+  { id: 'ksamsok', label: 'K-samsök (Swedish museums)', shortLabel: 'K-samsök', dialect: 'uk', citation: 'K-samsök, Swedish National Heritage Board' },
 ];
 
 export const SEARCH_SOURCE_IDS: MuseumSource[] = SEARCH_SOURCES.map((s) => s.id);

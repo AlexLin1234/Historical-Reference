@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { ArrowLeft, Check, Copy, Download, Pencil, Printer, Search, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Check, Copy, Download, Link2, Pencil, Printer, Search, Trash2, X } from 'lucide-react';
 import type { Impression, SavedArtifact } from '@/types/collection';
 import { useCollection } from '@/hooks/useCollection';
 import { useCopy } from '@/hooks/useCopy';
@@ -19,6 +19,7 @@ import {
 import { KIT_SLOTS, type KitSlot } from '@/lib/search/categories';
 import { getRegion } from '@/lib/search/regions';
 import { periodSearchHref } from '@/lib/kitSearch';
+import { encodeKit, LONG_LINK, SHARE_PATH } from '@/lib/kitShare';
 import { ImpressionForm } from '@/components/kits/ImpressionForm';
 import { FitBadge } from '@/components/kits/FitBadge';
 import { ArtifactImage } from '@/components/artifact/ArtifactImage';
@@ -120,6 +121,8 @@ export default function ImpressionPage() {
   const router = useRouter();
   const { collection } = useCollection();
   const { copied, copy } = useCopy();
+  const share = useCopy(4000);
+  const [shareNote, setShareNote] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
 
@@ -141,7 +144,7 @@ export default function ImpressionPage() {
         {back}
         {/* updatedAt is empty until the browser's saved data has been read. */}
         {collection.updatedAt !== '' && (
-          <ErrorMessage message="This impression does not exist in this browser. Impressions are stored locally; import an export to move them between devices." />
+          <ErrorMessage message="This impression is not in this browser. Impressions are stored on the device that made them: to see one from someone else, ask them for its Share link." />
         )}
       </div>
     );
@@ -157,6 +160,17 @@ export default function ImpressionPage() {
   const covered = new Set(groups.map(([slot]) => slot));
   const gaps = CORE_SLOTS.filter((c) => !covered.has(c.slot));
   const markdown = () => impressionToMarkdown(impression, items);
+
+  const copyShareLink = async () => {
+    const fragment = await encodeKit(impression, items);
+    const url = `${window.location.origin}${SHARE_PATH}#${fragment}`;
+    await share.copy(url);
+    setShareNote(
+      url.length > LONG_LINK
+        ? `Link copied (${Math.round(url.length / 1000)}k characters). Some chat apps cut links this long; if it fails, send the Markdown file instead.`
+        : 'Link copied. Anyone who opens it sees this kit read-only and can save a copy.'
+    );
+  };
 
   const download = () => {
     const blob = new Blob([markdown()], { type: 'text/markdown;charset=utf-8' });
@@ -219,6 +233,10 @@ export default function ImpressionPage() {
               <Download size={15} />
               Markdown
             </button>
+            <button onClick={copyShareLink} className={buttonClass}>
+              {share.copied ? <Check size={15} /> : <Link2 size={15} />}
+              {share.copied ? 'Link copied' : 'Share link'}
+            </button>
             <button
               onClick={() => {
                 if (window.confirm(`Delete the impression "${impression.name}"? Your saved artifacts are kept.`)) {
@@ -233,6 +251,12 @@ export default function ImpressionPage() {
             </button>
           </div>
         </div>
+      )}
+
+      {shareNote && share.copied && (
+        <p role="status" className="mb-4 text-sm text-steel dark:text-steel-light print:hidden">
+          {shareNote}
+        </p>
       )}
 
       {items.length > 0 && (

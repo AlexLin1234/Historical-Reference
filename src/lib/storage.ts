@@ -24,9 +24,19 @@ const year = (v: unknown): number | null => (Number.isInteger(v) ? (v as number)
 const strings = (v: unknown): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
 
+/** Only web links survive an import or a shared link (no `javascript:` URLs). */
+const webUrl = (v: unknown): string | null =>
+  typeof v === 'string' && /^https?:\/\//i.test(v.trim()) ? v.trim() : null;
+
 function cleanArtifact(a: SavedArtifact): SavedArtifact {
   return {
     ...a,
+    title: str(a.title) || 'Untitled',
+    date: str(a.date),
+    sourceUrl: webUrl(a.sourceUrl) ?? '',
+    primaryImage: webUrl(a.primaryImage),
+    primaryImageSmall: webUrl(a.primaryImageSmall),
+    additionalImages: strings(a.additionalImages).filter((u) => webUrl(u) !== null),
     notes: str(a.notes),
     tags: strings(a.tags),
     dateEarliest: year(a.dateEarliest),
@@ -273,7 +283,7 @@ export function importCollectionFromJSON(json: string): { artifacts: number; imp
     const haveArtifacts = new Set(c.artifacts.map((a) => a.id));
     const haveImpressions = new Set(c.impressions.map((i) => i.id));
     const artifacts = incoming.artifacts.filter(
-      (a) => typeof a.title === 'string' && typeof a.sourceUrl === 'string' && !haveArtifacts.has(a.id)
+      (a) => a.sourceUrl !== '' && !haveArtifacts.has(a.id)
     );
     const impressions = incoming.impressions.filter(
       (i) => !haveImpressions.has(i.id)
@@ -287,6 +297,31 @@ export function importCollectionFromJSON(json: string): { artifacts: number; imp
     };
   });
   return { artifacts: addedArtifacts, impressions: addedImpressions };
+}
+
+/**
+ * Save a kit someone shared as a new impression of your own. Pieces you have
+ * already saved keep your copy and notes; new ones are added with the
+ * sharer's notes. Returns the new impression's id.
+ */
+export function saveSharedKit(kit: { impression: Impression; artifacts: SavedArtifact[] }): string {
+  const now = new Date().toISOString();
+  const id = newId('imp');
+  update((c) => {
+    const have = new Set(c.artifacts.map((a) => a.id));
+    const added = kit.artifacts
+      .filter((a) => a.sourceUrl !== '' && !have.has(a.id))
+      .map((a) => ({ ...a, savedAt: now }));
+    const impression: Impression = {
+      ...kit.impression,
+      id,
+      artifactIds: kit.artifacts.map((a) => a.id).filter((x) => have.has(x) || added.some((a) => a.id === x)),
+      createdAt: now,
+      updatedAt: now,
+    };
+    return { ...c, artifacts: [...c.artifacts, ...added], impressions: [...c.impressions, impression] };
+  });
+  return id;
 }
 
 export function csvCell(value: unknown): string {
