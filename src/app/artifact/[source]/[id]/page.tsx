@@ -25,6 +25,12 @@ import { getMiaObject } from '@/lib/api/mia';
 import { normalizeMiaObject } from '@/lib/normalizers/mia';
 import { getEuropeanaItem } from '@/lib/api/europeana';
 import { normalizeEuropeanaItem, europeanaRecordId } from '@/lib/normalizers/europeana';
+import { getSmkItem } from '@/lib/api/smk';
+import { normalizeSmkItem } from '@/lib/normalizers/smk';
+import { getWellcomeWork } from '@/lib/api/wellcome';
+import { normalizeWellcomeWork } from '@/lib/normalizers/wellcome';
+import { getKsamsokItem } from '@/lib/api/ksamsok';
+import { normalizeKsamsokItem, ksamsokUri } from '@/lib/normalizers/ksamsok';
 
 function numericId(id: string): number {
   if (!/^\d+$/.test(id)) throw new Error('Artifact not found');
@@ -43,6 +49,9 @@ const FETCHERS: Partial<Record<MuseumSource, (id: string) => Promise<NormalizedA
   },
   mia: async (id) => normalizeMiaObject(await getMiaObject(numericId(id))),
   europeana: async (id) => normalizeEuropeanaItem(await getEuropeanaItem(europeanaRecordId(id))),
+  smk: async (id) => normalizeSmkItem(await getSmkItem(id)),
+  wellcome: async (id) => normalizeWellcomeWork(await getWellcomeWork(id)),
+  ksamsok: async (id) => normalizeKsamsokItem(await getKsamsokItem(ksamsokUri(id))),
 };
 
 type Loaded = { key: string; artifact?: NormalizedArtifact; error?: string };

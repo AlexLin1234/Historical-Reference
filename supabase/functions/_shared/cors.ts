@@ -231,3 +231,24 @@ export function placeList(value: unknown, max = 20): string[] {
 export function placeName(value: unknown): string | undefined {
   return placeList([value], 1)[0];
 }
+
+// --- Translated queries ---
+
+const WORD = /^[\p{L}\p{N}]{1,40}$/u;
+
+/**
+ * A query as groups of alternative words (all groups must match, any word
+ * in a group may), e.g. [["sword", "svärd"], ["viking"]]. Only plain words
+ * are kept, so they can be placed into a museum's query syntax safely.
+ */
+export function termGroups(value: unknown, maxGroups = 8, maxWords = 6): string[][] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((g) =>
+      Array.isArray(g)
+        ? g.filter((w): w is string => typeof w === 'string' && WORD.test(w)).slice(0, maxWords)
+        : []
+    )
+    .filter((g) => g.length > 0)
+    .slice(0, maxGroups);
+}

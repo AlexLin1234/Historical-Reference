@@ -23,7 +23,7 @@ const supabase = createClient(Deno.env.get('SUPABASE_URL')!, SERVICE_KEY, {
 
 const MAX_BATCH = 25;
 const SOURCES = new Set([
-  'met', 'va', 'cleveland', 'smithsonian', 'harvard', 'chicago', 'mia', 'europeana',
+  'met', 'va', 'cleveland', 'smithsonian', 'harvard', 'chicago', 'mia', 'europeana', 'smk', 'wellcome', 'ksamsok',
 ]);
 
 async function sha256(text: string): Promise<string> {

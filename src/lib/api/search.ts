@@ -13,6 +13,9 @@ import { searchHarvard } from './harvard';
 import { searchChicago } from './chicago';
 import { searchMia } from './mia';
 import { searchEuropeana } from './europeana';
+import { searchSmk } from './smk';
+import { searchWellcome } from './wellcome';
+import { searchKsamsok } from './ksamsok';
 import { FunctionError } from './invoke';
 import { vectorSearch } from './vector-search';
 import { normalizeClevelandArtwork } from '@/lib/normalizers/cleveland';
@@ -23,6 +26,9 @@ import { normalizeHarvardObject } from '@/lib/normalizers/harvard';
 import { normalizeChicagoArtwork } from '@/lib/normalizers/chicago';
 import { normalizeMiaObject } from '@/lib/normalizers/mia';
 import { normalizeEuropeanaItem } from '@/lib/normalizers/europeana';
+import { normalizeSmkItem } from '@/lib/normalizers/smk';
+import { normalizeWellcomeWork } from '@/lib/normalizers/wellcome';
+import { normalizeKsamsokItem } from '@/lib/normalizers/ksamsok';
 import { DEFAULT_PAGE_SIZE, SEARCH_SOURCES } from '@/lib/constants';
 import { parseQuery } from '@/lib/search/query';
 import { relatedSearches, suggestCorrection, toDialect } from '@/lib/search/lexicon';
@@ -30,6 +36,7 @@ import { rankArtifacts } from '@/lib/search/ranking';
 import { CATEGORY_MAP, matchesCategory } from '@/lib/search/categories';
 import { getRegion, matchesRegion, type Region } from '@/lib/search/regions';
 import { withinRange } from '@/lib/search/dateFilter';
+import { translatedTermGroups } from '@/lib/search/nordic';
 
 /** What a per-museum searcher receives: filters already interpreted. */
 export interface SourceQuery {
@@ -336,6 +343,79 @@ const searchEuropeanaSource: Searcher = async (q, page, pageSize) => {
   };
 };
 
+function emptyResults(source: MuseumSource, page: number, pageSize: number): SearchResults {
+  return { artifacts: [], totalResults: 0, page, pageSize, source };
+}
+
+const searchSmkSource: Searcher = async (q, page, pageSize) => {
+  // Catalogued mostly in Danish: each English word is sent with its translations.
+  const terms = translatedTermGroups(q.text, 'da');
+  if (terms.length === 0) return emptyResults('smk', page, pageSize);
+  const resp = await searchSmk({
+    terms,
+    rows: pageSize,
+    offset: (page - 1) * pageSize,
+    hasImage: q.hasImage,
+    yearFrom: q.dateRange?.startYear,
+    yearTo: q.dateRange?.endYear,
+  });
+  const artifacts = (resp.items || []).map(normalizeSmkItem);
+  return {
+    // Undated works carry the artist's lifetime as their date ("1692-1768");
+    // the span check drops those that are too vague for the range.
+    artifacts: clientFilter(artifacts, q, { date: true, image: true }),
+    totalResults: resp.found ?? 0,
+    page,
+    pageSize,
+    source: 'smk',
+  };
+};
+
+const searchWellcomeSource: Searcher = async (q, page, pageSize) => {
+  // Wellcome takes ISO dates, so CE ranges only; BCE is filtered here.
+  const serverDates = !!q.dateRange && q.dateRange.startYear >= 1;
+  const resp = await searchWellcome({
+    query: q.text,
+    pageSize,
+    page,
+    hasImage: q.hasImage,
+    yearFrom: serverDates ? q.dateRange!.startYear : undefined,
+    yearTo: serverDates ? q.dateRange!.endYear : undefined,
+  });
+  const artifacts = (resp.results || []).map(normalizeWellcomeWork);
+  return {
+    artifacts: clientFilter(artifacts, q, { date: serverDates, image: true }),
+    totalResults: resp.totalResults ?? 0,
+    page,
+    pageSize,
+    source: 'wellcome',
+  };
+};
+
+const searchKsamsokSource: Searcher = async (q, page, pageSize) => {
+  // Catalogued mostly in Swedish: each English word is sent with its translations.
+  const terms = translatedTermGroups(q.text, 'sv');
+  if (terms.length === 0) return emptyResults('ksamsok', page, pageSize);
+  const resp = await searchKsamsok({
+    terms,
+    hits: pageSize,
+    start: (page - 1) * pageSize + 1,
+    hasImage: q.hasImage,
+    yearFrom: q.dateRange?.startYear,
+    yearTo: q.dateRange?.endYear,
+  });
+  const artifacts = (resp.records || []).map(normalizeKsamsokItem);
+  return {
+    // The server's time index also holds acquisition dates, so dates are
+    // re-checked here against the production date only.
+    artifacts: clientFilter(artifacts, q, { image: true }),
+    totalResults: resp.totalHits ?? 0,
+    page,
+    pageSize,
+    source: 'ksamsok',
+  };
+};
+
 const SOURCE_SEARCHERS: Partial<Record<MuseumSource, Searcher>> = {
   met: searchMetSource,
   va: searchVASource,
@@ -345,6 +425,9 @@ const SOURCE_SEARCHERS: Partial<Record<MuseumSource, Searcher>> = {
   chicago: searchChicagoSource,
   mia: searchMiaSource,
   europeana: searchEuropeanaSource,
+  smk: searchSmkSource,
+  wellcome: searchWellcomeSource,
+  ksamsok: searchKsamsokSource,
 };
 
 /**

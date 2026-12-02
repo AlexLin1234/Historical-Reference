@@ -2,7 +2,7 @@ import { cn } from '@/lib/utils';
 
 interface BadgeProps {
   children: React.ReactNode;
-  variant?: 'default' | 'met' | 'va' | 'cleveland' | 'smithsonian' | 'harvard' | 'chicago' | 'mia' | 'europeana' | 'rijksmuseum' | 'scraped';
+  variant?: 'default' | 'met' | 'va' | 'cleveland' | 'smithsonian' | 'harvard' | 'chicago' | 'mia' | 'europeana' | 'smk' | 'wellcome' | 'ksamsok' | 'rijksmuseum' | 'scraped';
   className?: string;
 }
 
@@ -16,6 +16,9 @@ const variantClasses: Record<string, string> = {
   chicago: 'bg-teal-100 text-teal-800 dark:bg-teal-900/40 dark:text-teal-300',
   mia: 'bg-cyan-100 text-cyan-800 dark:bg-cyan-900/40 dark:text-cyan-300',
   europeana: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-300',
+  smk: 'bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300',
+  wellcome: 'bg-lime-100 text-lime-800 dark:bg-lime-900/40 dark:text-lime-300',
+  ksamsok: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-300',
   rijksmuseum: 'bg-orange-100 text-orange-800 dark:bg-orange-900/40 dark:text-orange-300',
   scraped: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300',
 };

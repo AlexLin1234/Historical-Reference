@@ -7,6 +7,9 @@ export type MuseumSource =
   | 'chicago'
   | 'mia'
   | 'europeana'
+  | 'smk'
+  | 'wellcome'
+  | 'ksamsok'
   | 'rijksmuseum'
   | 'scraped';
 

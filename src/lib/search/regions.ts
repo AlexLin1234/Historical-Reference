@@ -38,14 +38,14 @@ export const REGIONS: Region[] = [
     label: 'France',
     places: ['France'],
     cultures: ['French', 'Frankish', 'Merovingian', 'Carolingian'],
-    extra: ['Paris', 'Lyon', 'Burgundy', 'Normandy', 'Gaul', 'Limoges'],
+    extra: ['Paris', 'Lyon', 'Burgundy', 'Normandy', 'Gaul', 'Limoges', 'Frankrike', 'Frankrig'],
   },
   {
     id: 'german-lands',
     label: 'German lands, Austria & Switzerland',
     places: ['Germany', 'Austria', 'Switzerland'],
     cultures: ['German', 'Austrian', 'Swiss', 'Germanic'],
-    extra: ['Nuremberg', 'Augsburg', 'Cologne', 'Saxony', 'Bavaria', 'Prussia', 'Vienna', 'Innsbruck', 'Landshut'],
+    extra: ['Nuremberg', 'Augsburg', 'Cologne', 'Saxony', 'Bavaria', 'Prussia', 'Vienna', 'Innsbruck', 'Landshut', 'Tyskland'],
   },
   {
     id: 'low-countries',
@@ -73,7 +73,7 @@ export const REGIONS: Region[] = [
     label: 'Scandinavia & the Baltic',
     places: ['Sweden', 'Norway', 'Denmark', 'Iceland', 'Finland'],
     cultures: ['Swedish', 'Norwegian', 'Danish', 'Icelandic', 'Finnish', 'Scandinavian', 'Viking', 'Norse'],
-    extra: ['Scandinavia', 'Gotland', 'Estonia', 'Latvia'],
+    extra: ['Scandinavia', 'Gotland', 'Estonia', 'Latvia', 'Sverige', 'Danmark', 'Norge', 'Skåne', 'Uppland', 'Öland', 'Birka', 'Uppsala', 'Stockholm', 'Copenhagen', 'København'],
   },
   {
     id: 'eastern-europe',
