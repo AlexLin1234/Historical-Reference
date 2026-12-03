@@ -32,13 +32,13 @@ A historical artifact search app for reenactors and living historians. It search
 | Cleveland Museum of Art | No | |
 | Art Institute of Chicago | No | |
 | Minneapolis Institute of Art | No | |
-| Smithsonian Institution | Recommended | Without `SMITHSONIAN_API_KEY` it uses the shared `DEMO_KEY`, which allows only about 10 requests |
+| Smithsonian Institution | Recommended | Without `SMITHSONIAN_API_KEY` it uses the shared `DEMO_KEY`, which allows only about 10 requests. As of December 2026 its API sends no image links, so results show without pictures and with a note |
 | Harvard Art Museums | Required | `HARVARD_API_KEY` |
 | Europeana | Required | `EUROPEANA_API_KEY`. Aggregates thousands of European museums, including Portable Antiquities Scheme finds. Search words are sent with German, Dutch, French, Swedish and Danish translations |
 | SMK – National Gallery of Denmark | No | Paintings, prints and drawings. Catalogued in Danish: English search words are sent with their Danish translations (`src/lib/search/translate.ts`) |
 | Wellcome Collection | No | Prints, drawings and manuscripts with public-domain images: pictorial evidence of dress, trades and soldiers |
 | K-samsök (Swedish museums) | No | Swedish History Museum, Army Museum, Livrustkammaren and regional museums; strong on Viking-age and medieval finds. Catalogued in Swedish (translated like SMK). Only production dates count: acquisition dates are ignored |
-| Library of Congress | No | Prints, photographs and illustrated books (Civil War portraits, fashion plates). CE dates only. Off by default because loc.gov often takes over 10 seconds to answer: tick it under Museums; kit searches for pictorial evidence include it |
+| Library of Congress | No | Prints, photographs and illustrated books (Civil War portraits, fashion plates). CE dates only. Off by default because loc.gov often takes over 10 seconds to answer (it gets 30 seconds instead of the usual 15): tick it under Museums; kit searches for pictorial evidence include it |
 
 All three keys are free. Museums without a key are skipped with a small note instead of an error.
 
