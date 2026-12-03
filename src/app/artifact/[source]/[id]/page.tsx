@@ -30,6 +30,8 @@ import { normalizeSmkItem } from '@/lib/normalizers/smk';
 import { getWellcomeWork } from '@/lib/api/wellcome';
 import { normalizeWellcomeWork } from '@/lib/normalizers/wellcome';
 import { getKsamsokItem } from '@/lib/api/ksamsok';
+import { getLocItem } from '@/lib/api/loc';
+import { normalizeLocItem } from '@/lib/normalizers/loc';
 import { normalizeKsamsokItem, ksamsokUri } from '@/lib/normalizers/ksamsok';
 
 function numericId(id: string): number {
@@ -52,6 +54,10 @@ const FETCHERS: Partial<Record<MuseumSource, (id: string) => Promise<NormalizedA
   smk: async (id) => normalizeSmkItem(await getSmkItem(id)),
   wellcome: async (id) => normalizeWellcomeWork(await getWellcomeWork(id)),
   ksamsok: async (id) => normalizeKsamsokItem(await getKsamsokItem(ksamsokUri(id))),
+  loc: async (id) => {
+    if (!/^[\w.-]{1,60}$/.test(id)) throw new Error('Artifact not found');
+    return normalizeLocItem(await getLocItem(id));
+  },
 };
 
 type Loaded = { key: string; artifact?: NormalizedArtifact; error?: string };

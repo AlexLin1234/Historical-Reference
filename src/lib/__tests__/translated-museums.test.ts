@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { englishObjectName, translatedTermGroups } from '@/lib/search/nordic';
+import { englishObjectName, multilingualQuery, translatedTermGroups, translationNote } from '@/lib/search/translate';
 import { normalizeSmkItem } from '@/lib/normalizers/smk';
 import { normalizeWellcomeWork, wellcomeYears } from '@/lib/normalizers/wellcome';
 import { ksamsokYears, normalizeKsamsokItem } from '@/lib/normalizers/ksamsok';
@@ -18,8 +18,41 @@ describe('translatedTermGroups', () => {
     expect(translatedTermGroups('helmet', 'da')).toEqual([['helmet', 'hjelm']]);
   });
 
+  it('drops stop words, which would otherwise be required words', () => {
+    expect(translatedTermGroups('sword of the viking', 'sv')).toEqual([
+      ['sword', 'svärd'],
+      ['viking', 'vikingatid'],
+    ]);
+    expect(translatedTermGroups('hjälm med visir och', 'sv')).toEqual([['hjälm'], ['visir']]);
+  });
+
+  it('covers reenactor terms', () => {
+    expect(translatedTermGroups('doublet', 'da')).toEqual([['doublet', 'trøje']]);
+    expect(translatedTermGroups('coif', 'sv')).toEqual([['coif', 'hätta']]);
+  });
+
   it('keeps Danish and Swedish words typed directly', () => {
     expect(translatedTermGroups('sværd hjälm', 'da')).toEqual([['sværd'], ['hjälm']]);
+  });
+});
+
+describe('translationNote', () => {
+  it('says what was translated and what was not', () => {
+    expect(translationNote('viking sword sallet', ['sv'])).toBe(
+      'Searched in Swedish: viking → vikingatid; sword → svärd. Not translated: sallet.'
+    );
+    expect(translationNote('sallet', ['de', 'fr'], false)).toBe('Searched in German/French: sallet → Schaller, salade.');
+    expect(translationNote('the', ['sv'])).toBeNull();
+  });
+});
+
+describe('multilingualQuery', () => {
+  it('ORs translations in, leaving phrases and exclusions alone', () => {
+    expect(multilingualQuery('sword -replica "great helm"', ['de', 'fr'])).toBe(
+      '(sword OR Schwert OR épée) -replica "great helm"'
+    );
+    expect(multilingualQuery('sallet', ['de'])).toBe('(sallet OR Schaller)');
+    expect(multilingualQuery('frobnitz', ['de'])).toBe('frobnitz');
   });
 });
 
@@ -107,6 +140,9 @@ describe('K-samsök', () => {
     expect(ksamsokYears('1780-tal')).toEqual({ earliest: 1780, latest: 1789 });
     expect(ksamsokYears('Vikingatid')).toEqual({ earliest: 800, latest: 1050 });
     expect(ksamsokYears('0800 - 1050')).toEqual({ earliest: 800, latest: 1050 });
+    // Contains "romersk järnålder", which must not win.
+    expect(ksamsokYears('Förromersk järnålder')).toEqual({ earliest: -500, latest: 1 });
+    expect(ksamsokYears('Romersk järnålder')).toEqual({ earliest: 1, latest: 400 });
   });
 
   it('dates objects by production only, not acquisition', () => {
@@ -133,7 +169,7 @@ describe('K-samsök', () => {
       ],
       'pres:image': [
         { 'pres:src': [{ type: 'thumbnail', content: 'https://x.se/t.jpg' }, { type: 'lowres', content: 'https://x.se/l.jpg' }], 'pres:mediaLicense': 'http://kulturarvsdata.se/resurser/License#pdmark' },
-        { 'pres:src': { type: 'lowres', content: 'https://x.se/2.jpg' } },
+        { 'pres:src': { type: 'lowres', content: 'http://carlotta.malmo.se/2.jpg' } },
       ],
     });
     expect(a).toMatchObject({
@@ -143,7 +179,7 @@ describe('K-samsök', () => {
       dateLatest: 900,
       primaryImage: 'https://x.se/l.jpg',
       primaryImageSmall: 'https://x.se/t.jpg',
-      additionalImages: ['https://x.se/2.jpg'],
+      additionalImages: ['https://carlotta.malmo.se/2.jpg'],
       holder: 'Armémuseum',
       isPublicDomain: true,
     });

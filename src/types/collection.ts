@@ -1,11 +1,26 @@
 import type { NormalizedArtifact } from './artifact';
 
+/**
+ * What kind of evidence a piece is for a kit: a surviving original, a
+ * picture made at the time, or a later reconstruction or copy.
+ */
+export const EVIDENCE_TYPES = ['original', 'picture', 'reconstruction'] as const;
+export type EvidenceType = (typeof EVIDENCE_TYPES)[number];
+
+export const EVIDENCE_LABELS: Record<EvidenceType, string> = {
+  original: 'Surviving original',
+  picture: 'Contemporary picture',
+  reconstruction: 'Later reconstruction or copy',
+};
+
 export interface SavedArtifact extends NormalizedArtifact {
   savedAt: string;
   notes: string;
   tags: string[];
   /** Manual override of the kit category used on documentation sheets. */
   kitSlot?: string;
+  /** Set by the user; when absent it is guessed from the kit slot. */
+  evidenceType?: EvidenceType;
 }
 
 /**

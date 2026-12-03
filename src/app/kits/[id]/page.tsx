@@ -4,14 +4,17 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ArrowLeft, Check, Copy, Download, Link2, Pencil, Printer, Search, Trash2, X } from 'lucide-react';
-import type { Impression, SavedArtifact } from '@/types/collection';
+import { EVIDENCE_LABELS, EVIDENCE_TYPES, type EvidenceType, type Impression, type SavedArtifact } from '@/types/collection';
 import { useCollection } from '@/hooks/useCollection';
 import { useCopy } from '@/hooks/useCopy';
 import { deleteImpression, setArtifactInImpression, updateImpression, updateSavedArtifact } from '@/lib/storage';
 import {
   buildCitation,
   describeFit,
+  evidenceLabel,
+  evidenceOf,
   groupBySlot,
+  kitGaps,
   impressionDates,
   impressionToMarkdown,
   slotOf,
@@ -20,6 +23,7 @@ import { KIT_SLOTS, type KitSlot } from '@/lib/search/categories';
 import { getRegion } from '@/lib/search/regions';
 import { periodSearchHref } from '@/lib/kitSearch';
 import { encodeKit, LONG_LINK, SHARE_PATH } from '@/lib/kitShare';
+import { createShortKitLink } from '@/lib/api/kitLinks';
 import { ImpressionForm } from '@/components/kits/ImpressionForm';
 import { FitBadge } from '@/components/kits/FitBadge';
 import { ArtifactImage } from '@/components/artifact/ArtifactImage';
@@ -30,13 +34,12 @@ import { NotesField } from '@/components/kits/NotesField';
 const buttonClass =
   'inline-flex items-center gap-2 rounded-lg border border-black/20 px-3 py-2 text-sm font-medium transition-colors hover:bg-black/5 dark:border-white/20 dark:hover:bg-white/5';
 
-/** Kit areas that should normally be evidenced; used for the gaps list. */
-const CORE_SLOTS: { slot: KitSlot; query: string }[] = [
-  { slot: 'Headwear & helmets', query: 'hat' },
-  { slot: 'Clothing', query: '' },
-  { slot: 'Footwear & legwear', query: 'shoe' },
-  { slot: 'Belts, bags & accessories', query: 'belt' },
-];
+/** Search words for a kit area with no pieces yet (the slot's category does the rest). */
+const GAP_QUERY: Partial<Record<KitSlot, string>> = {
+  'Footwear & legwear': 'shoe',
+  'Belts, bags & accessories': 'belt',
+  'Camp & domestic': 'vessel',
+};
 
 function KitEntry({ artifact, impression }: { artifact: SavedArtifact; impression: Impression }) {
   const fit = describeFit(artifact, impression);
@@ -82,7 +85,7 @@ function KitEntry({ artifact, impression }: { artifact: SavedArtifact; impressio
         )}
 
         {/* Screen: editable. Print: plain text, only when there is something to show. */}
-        <div className="grid gap-2 sm:grid-cols-[1fr_auto] print:hidden">
+        <div className="grid gap-2 sm:grid-cols-[1fr_auto_auto] print:hidden">
           <NotesField
             key={artifact.id}
             artifactId={artifact.id}
@@ -105,7 +108,22 @@ function KitEntry({ artifact, impression }: { artifact: SavedArtifact; impressio
               </option>
             ))}
           </select>
+          <select
+            value={evidenceOf(artifact)}
+            onChange={(e) => updateSavedArtifact(artifact.id, { evidenceType: e.target.value as EvidenceType })}
+            aria-label={`Evidence type for ${artifact.title}`}
+            className="h-fit rounded border border-black/20 bg-white px-2 py-1.5 text-sm dark:border-white/20 dark:bg-ink"
+          >
+            {EVIDENCE_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {EVIDENCE_LABELS[t]}
+              </option>
+            ))}
+          </select>
         </div>
+        <p className="hidden text-xs print:block">
+          <span className="font-medium">Evidence:</span> {evidenceLabel(artifact)}
+        </p>
         {String(artifact.notes ?? '').trim() && (
           <p className="hidden whitespace-pre-line text-xs print:block">
             <span className="font-medium">Notes:</span> {artifact.notes}
@@ -122,7 +140,9 @@ export default function ImpressionPage() {
   const { collection } = useCollection();
   const { copied, copy } = useCopy();
   const share = useCopy(4000);
-  const [shareNote, setShareNote] = useState<string | null>(null);
+  // `payload` is kept for a long link, so the sender can opt into a short one.
+  const [shareNote, setShareNote] = useState<{ text: string; payload?: string } | null>(null);
+  const [shortening, setShortening] = useState(false);
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
 
@@ -157,8 +177,7 @@ export default function ImpressionPage() {
   const dates = impressionDates(impression);
   const fits = items.map((a) => describeFit(a, impression).fit);
   const count = (f: string) => fits.filter((x) => x === f).length;
-  const covered = new Set(groups.map(([slot]) => slot));
-  const gaps = CORE_SLOTS.filter((c) => !covered.has(c.slot));
+  const gaps = kitGaps(items);
   const markdown = () => impressionToMarkdown(impression, items);
 
   const copyShareLink = async () => {
@@ -167,9 +186,25 @@ export default function ImpressionPage() {
     await share.copy(url);
     setShareNote(
       url.length > LONG_LINK
-        ? `Link copied (${Math.round(url.length / 1000)}k characters). Some chat apps cut links this long; if it fails, send the Markdown file instead.`
-        : 'Link copied. Anyone who opens it sees this kit read-only and can save a copy.'
+        ? {
+            text: `Link copied, but it is long (${Math.round(url.length / 1000)}k characters) and some chat apps cut links this long.`,
+            payload: fragment.slice(2),
+          }
+        : { text: 'Link copied. Anyone who opens it sees this kit read-only and can save a copy.' }
     );
+  };
+
+  const copyShortLink = async (payload: string) => {
+    setShortening(true);
+    try {
+      const id = await createShortKitLink(payload);
+      await share.copy(`${window.location.origin}${SHARE_PATH}#s=${id}`);
+      setShareNote({ text: 'Short link copied. The kit is stored on the server so the link can stay short.' });
+    } catch (err) {
+      setShareNote({ text: `Could not make a short link: ${(err as Error).message}. Send the Markdown file instead.` });
+    } finally {
+      setShortening(false);
+    }
   };
 
   const download = () => {
@@ -253,10 +288,22 @@ export default function ImpressionPage() {
         </div>
       )}
 
-      {shareNote && share.copied && (
-        <p role="status" className="mb-4 text-sm text-steel dark:text-steel-light print:hidden">
-          {shareNote}
-        </p>
+      {shareNote && (
+        <div role="status" className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-steel dark:text-steel-light print:hidden">
+          <span>{shareNote.text}</span>
+          {shareNote.payload && (
+            <button
+              onClick={() => copyShortLink(shareNote.payload!)}
+              disabled={shortening}
+              className="rounded border border-brass px-2.5 py-1 font-medium text-brass hover:bg-brass hover:text-white disabled:opacity-60 dark:border-brass-light dark:text-brass-light"
+            >
+              {shortening ? 'Making short link…' : 'Copy a short link instead'}
+            </button>
+          )}
+          {shareNote.payload && (
+            <span className="text-xs">(stores the kit on the server; the long link stores nothing)</span>
+          )}
+        </div>
       )}
 
       {items.length > 0 && (
@@ -273,14 +320,14 @@ export default function ImpressionPage() {
         <div className="mb-6 rounded-lg border border-brass/30 bg-brass/5 px-4 py-3 text-sm print:hidden">
           <p className="mb-2 font-medium">Not yet evidenced</p>
           <div className="flex flex-wrap gap-2">
-            {gaps.map((g) => (
+            {gaps.map((slot) => (
               <Link
-                key={g.slot}
-                href={periodSearchHref(impression, g.query, g.slot)}
+                key={slot}
+                href={periodSearchHref(impression, GAP_QUERY[slot] ?? '', slot)}
                 className="inline-flex items-center gap-1.5 rounded-full border border-black/15 px-3 py-1 transition-colors hover:border-brass hover:text-brass dark:border-white/20 dark:hover:border-brass-light dark:hover:text-brass-light"
               >
                 <Search size={13} aria-hidden />
-                {g.slot}
+                {slot}
                 {dates ? ` · ${dates}` : ''}
               </Link>
             ))}

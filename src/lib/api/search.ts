@@ -15,6 +15,7 @@ import { searchMia } from './mia';
 import { searchEuropeana } from './europeana';
 import { searchSmk } from './smk';
 import { searchWellcome } from './wellcome';
+import { searchLoc } from './loc';
 import { searchKsamsok } from './ksamsok';
 import { FunctionError } from './invoke';
 import { vectorSearch } from './vector-search';
@@ -28,6 +29,7 @@ import { normalizeMiaObject } from '@/lib/normalizers/mia';
 import { normalizeEuropeanaItem } from '@/lib/normalizers/europeana';
 import { normalizeSmkItem } from '@/lib/normalizers/smk';
 import { normalizeWellcomeWork } from '@/lib/normalizers/wellcome';
+import { normalizeLocItem, locItemId } from '@/lib/normalizers/loc';
 import { normalizeKsamsokItem } from '@/lib/normalizers/ksamsok';
 import { DEFAULT_PAGE_SIZE, SEARCH_SOURCES } from '@/lib/constants';
 import { parseQuery } from '@/lib/search/query';
@@ -36,7 +38,7 @@ import { rankArtifacts } from '@/lib/search/ranking';
 import { CATEGORY_MAP, matchesCategory } from '@/lib/search/categories';
 import { getRegion, matchesRegion, type Region } from '@/lib/search/regions';
 import { withinRange } from '@/lib/search/dateFilter';
-import { translatedTermGroups } from '@/lib/search/nordic';
+import { multilingualQuery, translatedTermGroups, translationNote, type Lang } from '@/lib/search/translate';
 
 /** What a per-museum searcher receives: filters already interpreted. */
 export interface SourceQuery {
@@ -319,11 +321,15 @@ const searchMiaSource: Searcher = async (q, page, pageSize) => {
   };
 };
 
+const EUROPEANA_LANGS: Lang[] = ['de', 'nl', 'fr', 'sv', 'da'];
+
 const searchEuropeanaSource: Searcher = async (q, page, pageSize) => {
   // Europeana can only filter CE years; BCE ranges are filtered here instead.
   const serverDates = !!q.dateRange && q.dateRange.startYear >= 1;
   const resp = await searchEuropeana({
-    query: q.text,
+    // Records are in every European language: glossary words are also sent
+    // in German, Dutch, French, Danish and Swedish.
+    query: multilingualQuery(q.text, EUROPEANA_LANGS),
     rows: pageSize,
     start: (page - 1) * pageSize + 1,
     hasImage: q.hasImage,
@@ -333,6 +339,7 @@ const searchEuropeanaSource: Searcher = async (q, page, pageSize) => {
   });
   const artifacts = (resp.items || []).map(normalizeEuropeanaItem);
   return {
+    note: translationNote(q.text, EUROPEANA_LANGS, false) ?? undefined,
     // `where:` matches any place on the record (an Etruscan helmet held in
     // Germany), so the place of origin is checked here as well.
     artifacts: clientFilter(artifacts, q, { date: serverDates, image: true }),
@@ -361,6 +368,7 @@ const searchSmkSource: Searcher = async (q, page, pageSize) => {
   });
   const artifacts = (resp.items || []).map(normalizeSmkItem);
   return {
+    note: translationNote(q.text, ['da']) ?? undefined,
     // Undated works carry the artist's lifetime as their date ("1692-1768");
     // the span check drops those that are too vague for the range.
     artifacts: clientFilter(artifacts, q, { date: true, image: true }),
@@ -372,15 +380,18 @@ const searchSmkSource: Searcher = async (q, page, pageSize) => {
 };
 
 const searchWellcomeSource: Searcher = async (q, page, pageSize) => {
-  // Wellcome takes ISO dates, so CE ranges only; BCE is filtered here.
-  const serverDates = !!q.dateRange && q.dateRange.startYear >= 1;
+  // Wellcome takes ISO dates, so CE years only. A range reaching into BCE
+  // ("200 BCE-100 CE") is still capped at its CE end on the server; its BCE
+  // part, and all-BCE ranges, are checked here.
+  const range = q.dateRange;
+  const serverDates = !!range && range.startYear >= 1;
   const resp = await searchWellcome({
     query: q.text,
     pageSize,
     page,
     hasImage: q.hasImage,
-    yearFrom: serverDates ? q.dateRange!.startYear : undefined,
-    yearTo: serverDates ? q.dateRange!.endYear : undefined,
+    yearFrom: serverDates ? range!.startYear : undefined,
+    yearTo: range && range.endYear >= 1 ? range.endYear : undefined,
   });
   const artifacts = (resp.results || []).map(normalizeWellcomeWork);
   return {
@@ -406,6 +417,7 @@ const searchKsamsokSource: Searcher = async (q, page, pageSize) => {
   });
   const artifacts = (resp.records || []).map(normalizeKsamsokItem);
   return {
+    note: translationNote(q.text, ['sv']) ?? undefined,
     // The server's time index also holds acquisition dates, so dates are
     // re-checked here against the production date only.
     artifacts: clientFilter(artifacts, q, { image: true }),
@@ -413,6 +425,28 @@ const searchKsamsokSource: Searcher = async (q, page, pageSize) => {
     page,
     pageSize,
     source: 'ksamsok',
+  };
+};
+
+const searchLocSource: Searcher = async (q, page, pageSize) => {
+  // loc.gov takes CE years only, and holds nothing earlier worth a picture.
+  const range = q.dateRange;
+  if (range && range.endYear < 1) return emptyResults('loc', page, pageSize);
+  const resp = await searchLoc({
+    query: q.text,
+    pageSize,
+    page,
+    yearFrom: range ? Math.max(1, range.startYear) : undefined,
+    yearTo: range?.endYear,
+  });
+  const artifacts = (resp.results || []).filter((r) => locItemId(r) !== null).map(normalizeLocItem);
+  return {
+    // The server filters by date; pictures and the "between" range are checked here.
+    artifacts: clientFilter(artifacts, q, { date: true }),
+    totalResults: resp.totalResults ?? 0,
+    page,
+    pageSize,
+    source: 'loc',
   };
 };
 
@@ -428,6 +462,7 @@ const SOURCE_SEARCHERS: Partial<Record<MuseumSource, Searcher>> = {
   smk: searchSmkSource,
   wellcome: searchWellcomeSource,
   ksamsok: searchKsamsokSource,
+  loc: searchLocSource,
 };
 
 /**
@@ -454,6 +489,29 @@ export function registerSourceSearcher(source: MuseumSource, searcher: Searcher)
 }
 
 const DIALECTS = new Map(SEARCH_SOURCES.map((s) => [s.id, s.dialect]));
+const LABELS = new Map(SEARCH_SOURCES.map((s) => [s.id, s.label]));
+
+/**
+ * The page waits for every museum it asked, so one slow museum would hold up
+ * all results. Past this, that museum is skipped and reported instead.
+ */
+const SOURCE_TIMEOUT_MS = 15_000;
+
+function deadline<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
 
 /** Resolve after `ms` with `fallback` if the promise has not settled. */
 function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
@@ -499,16 +557,20 @@ export async function searchAllMuseums(
 
   const keywordSearches = sources.map(async (source) => {
     try {
-      const result = await SOURCE_SEARCHERS[source]!(
-        {
-          text: toDialect(parsed.text, DIALECTS.get(source) ?? 'us'),
-          dateRange,
-          category: filters.category,
-          region,
-          hasImage: filters.hasImage,
-        },
-        page,
-        pageSize
+      const result = await deadline(
+        SOURCE_SEARCHERS[source]!(
+          {
+            text: toDialect(parsed.text, DIALECTS.get(source) ?? 'us'),
+            dateRange,
+            category: filters.category,
+            region,
+            hasImage: filters.hasImage,
+          },
+          page,
+          pageSize
+        ),
+        SOURCE_TIMEOUT_MS,
+        `${LABELS.get(source) ?? source} took too long to answer and was skipped`
       );
       return { source, result };
     } catch (err) {

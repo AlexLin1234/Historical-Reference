@@ -1,7 +1,7 @@
 import type { NormalizedArtifact } from '@/types/artifact';
 import type { KsContext, KsItem, KsText } from '@/lib/api/ksamsok';
 import { parseYearRange } from '@/lib/dates';
-import { englishObjectName } from '@/lib/search/nordic';
+import { englishObjectName } from '@/lib/search/translate';
 
 const BASE = 'http://kulturarvsdata.se/';
 
@@ -12,6 +12,14 @@ function text(v: KsText | KsText[] | undefined): string | null {
   return s === undefined || s === null || String(s).trim() === '' ? null : String(s).trim();
 }
 
+/**
+ * A few member museums still give http image URLs (carlotta.malmo.se,
+ * medeltidbild.historiska.se). On the https site browsers either upgrade
+ * those or block them as mixed content, depending on the browser; asking for
+ * https up front gives every browser the same result.
+ */
+const httpsUrl = (u: string | null): string | null => (u ? u.replace(/^http:\/\//i, 'https://') : null);
+
 const list = <T,>(v: T | T[] | undefined): T[] => (v === undefined ? [] : Array.isArray(v) ? v : [v]);
 
 /** Swedish period names museums use in place of dates. */
@@ -19,8 +27,9 @@ const PERIODS: [RegExp, number, number][] = [
   [/vikingatid/i, 800, 1050],
   [/vendeltid/i, 550, 800],
   [/folkvandringstid/i, 375, 550],
-  [/romersk järnålder/i, 1, 400],
+  // "förromersk" first: it contains "romersk järnålder".
   [/förromersk järnålder/i, -500, 1],
+  [/romersk järnålder/i, 1, 400],
   [/senmedeltid/i, 1350, 1520],
   [/högmedeltid/i, 1200, 1350],
   [/tidigmedeltid/i, 1050, 1200],
@@ -84,7 +93,7 @@ export function normalizeKsamsokItem(raw: KsItem): NormalizedArtifact {
   const place = text(production?.['pres:placeLabel']) ?? text(find?.['pres:placeLabel']);
   const images = list(raw['pres:image']).map((img) => {
     const srcs = list(img['pres:src']);
-    const pick = (type: string) => srcs.find((s) => s.type === type)?.content ?? null;
+    const pick = (type: string) => httpsUrl(srcs.find((s) => s.type === type)?.content ?? null);
     return {
       large: pick('lowres') ?? pick('highres') ?? pick('thumbnail'),
       small: pick('thumbnail') ?? pick('lowres'),

@@ -1,5 +1,6 @@
 import type { Impression, SavedArtifact } from '@/types/collection';
 import { migrate } from '@/lib/storage';
+import { getShortKitLink } from '@/lib/api/kitLinks';
 
 /**
  * Shareable kit links.
@@ -18,7 +19,7 @@ const VERSION = 1;
 const KEEP = [
   'id', 'sourceId', 'source', 'title', 'date', 'dateEarliest', 'dateLatest', 'culture',
   'classification', 'objectType', 'medium', 'dimensions', 'artist', 'primaryImageSmall',
-  'country', 'sourceUrl', 'isPublicDomain', 'accessionNumber', 'holder', 'notes', 'kitSlot',
+  'country', 'sourceUrl', 'isPublicDomain', 'accessionNumber', 'holder', 'notes', 'kitSlot', 'evidenceType',
 ] as const;
 
 export interface SharedKit {
@@ -47,9 +48,36 @@ function fromBase64Url(text: string): Uint8Array {
   return Uint8Array.from(bin, (c) => c.charCodeAt(0));
 }
 
-async function pipe(bytes: Uint8Array, stream: CompressionStream | DecompressionStream): Promise<Uint8Array> {
-  const out = new Response(new Blob([bytes as BlobPart]).stream().pipeThrough(stream));
-  return new Uint8Array(await out.arrayBuffer());
+/**
+ * Run bytes through a (de)compression stream, stopping as soon as the output
+ * passes `limit`: a small crafted link could otherwise expand to hundreds of
+ * megabytes before any size check ran, and freeze the tab. Null when over.
+ */
+async function pipe(
+  bytes: Uint8Array,
+  stream: CompressionStream | DecompressionStream,
+  limit = Infinity
+): Promise<Uint8Array | null> {
+  const reader = new Blob([bytes as BlobPart]).stream().pipeThrough(stream).getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > limit) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.length;
+  }
+  return out;
 }
 
 /** The #fragment payload for a kit (without the leading "#"). */
@@ -66,7 +94,7 @@ export async function encodeKit(impression: Impression, artifacts: SavedArtifact
     a: artifacts.map(compact),
   };
   const json = new TextEncoder().encode(JSON.stringify(payload));
-  return `k=${toBase64Url(await pipe(json, new CompressionStream('deflate-raw')))}`;
+  return `k=${toBase64Url((await pipe(json, new CompressionStream('deflate-raw')))!)}`;
 }
 
 /** Fields left out of links, so shared records still have the full shape. */
@@ -88,8 +116,8 @@ export async function decodeKit(fragment: string): Promise<SharedKit | null> {
   const data = new URLSearchParams(fragment.replace(/^#/, '')).get('k');
   if (!data || data.length > MAX_ENCODED || !/^[\w-]+$/.test(data)) return null;
   try {
-    const bytes = await pipe(fromBase64Url(data), new DecompressionStream('deflate-raw'));
-    if (bytes.length > MAX_JSON) return null;
+    const bytes = await pipe(fromBase64Url(data), new DecompressionStream('deflate-raw'), MAX_JSON);
+    if (!bytes) return null;
     const payload = JSON.parse(new TextDecoder().decode(bytes));
     if (!payload || payload.v !== VERSION || !Array.isArray(payload.a)) return null;
 
@@ -118,3 +146,18 @@ export async function decodeKit(fragment: string): Promise<SharedKit | null> {
 
 /** Above this many characters some chat apps and email clients cut links off. */
 export const LONG_LINK = 8000;
+
+/**
+ * Read a kit from either kind of link: `#k=…` carries the kit itself,
+ * `#s=…` is a short link whose kit is fetched from the server.
+ */
+export async function loadKitLink(fragment: string): Promise<SharedKit | null> {
+  const id = new URLSearchParams(fragment.replace(/^#/, '')).get('s');
+  if (id === null) return decodeKit(fragment);
+  if (!/^[A-Za-z0-9]{12}$/.test(id)) return null;
+  try {
+    return await decodeKit(`k=${await getShortKitLink(id)}`);
+  } catch {
+    return null;
+  }
+}
