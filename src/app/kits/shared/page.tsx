@@ -6,11 +6,12 @@ import { useEffect, useState } from 'react';
 import { ArrowLeft, BookmarkPlus, Check, Copy, Printer } from 'lucide-react';
 import type { SavedArtifact } from '@/types/collection';
 import { useCopy } from '@/hooks/useCopy';
-import { decodeKit, type SharedKit } from '@/lib/kitShare';
+import { loadKitLink, type SharedKit } from '@/lib/kitShare';
 import { saveSharedKit } from '@/lib/storage';
 import {
   buildCitation,
   describeFit,
+  evidenceLabel,
   groupBySlot,
   impressionDates,
   impressionToMarkdown,
@@ -59,6 +60,9 @@ function SharedEntry({ artifact, kit }: { artifact: SavedArtifact; kit: SharedKi
         <p className="break-words text-xs leading-relaxed text-steel dark:text-steel-light">
           {buildCitation(artifact)}
         </p>
+        <p className="text-xs">
+          <span className="font-medium">Evidence:</span> {evidenceLabel(artifact)}
+        </p>
         {artifact.notes.trim() && (
           <p className="whitespace-pre-line text-sm">
             <span className="font-medium">Notes:</span> {artifact.notes}
@@ -75,11 +79,13 @@ export default function SharedKitPage() {
   const router = useRouter();
   const { copied, copy } = useCopy();
   const [state, setState] = useState<State>({ status: 'loading' });
+  // One copy per click: the button stays disabled while the page navigates.
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     let stale = false;
     const load = () =>
-      decodeKit(window.location.hash).then((kit) => {
+      loadKitLink(window.location.hash).then((kit) => {
         if (!stale) setState(kit ? { status: 'ready', kit } : { status: 'invalid' });
       });
     load();
@@ -112,7 +118,7 @@ export default function SharedKitPage() {
     return (
       <div className="mx-auto max-w-5xl px-4 py-8">
         {back}
-        <ErrorMessage message="This kit link is incomplete or damaged. Ask the sender to copy it again with the Share link button; some apps cut long links off." />
+        <ErrorMessage message="This kit link is incomplete, damaged or no longer stored. Ask the sender to copy it again with the Share link button; some apps cut long links off." />
       </div>
     );
   }
@@ -144,11 +150,16 @@ export default function SharedKitPage() {
         </div>
         <div className="flex flex-wrap gap-2 print:hidden">
           <button
-            onClick={() => router.push(`/kits/${saveSharedKit(kit)}`)}
-            className="inline-flex items-center gap-2 rounded-lg bg-brass px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-brass-light dark:bg-brass-light dark:text-ink dark:hover:bg-brass"
+            disabled={saving}
+            onClick={() => {
+              if (saving) return;
+              setSaving(true);
+              router.push(`/kits/${saveSharedKit(kit)}`);
+            }}
+            className="disabled:opacity-60 inline-flex items-center gap-2 rounded-lg bg-brass px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-brass-light dark:bg-brass-light dark:text-ink dark:hover:bg-brass"
           >
             <BookmarkPlus size={15} />
-            Save a copy to my kits
+            {saving ? 'Saving…' : 'Save a copy to my kits'}
           </button>
           <button onClick={() => window.print()} className={buttonClass}>
             <Printer size={15} />

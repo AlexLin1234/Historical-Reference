@@ -222,7 +222,10 @@ export function FilterPanel({ filters, onFilterChange }: FilterPanelProps) {
                   onChange={() => toggleSource(source.id)}
                   className="h-4 w-4 rounded border-black/20 accent-brass dark:border-white/20"
                 />
-                <span className="text-sm">{source.label}</span>
+                <span className="text-sm">
+                  {source.label}
+                  {source.optIn && <span className="text-steel dark:text-steel-light"> (slow; off by default)</span>}
+                </span>
               </label>
             ))}
           </div>

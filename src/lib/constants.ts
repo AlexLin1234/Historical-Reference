@@ -71,6 +71,14 @@ export interface SourceInfo {
   dialect: 'us' | 'uk';
   /** Used in citations: "Institution, City". */
   citation: string;
+  /**
+   * What the museum holds: only pictures (paintings, prints), only objects,
+   * or both. Kit searches for clothing skip picture-only museums, and
+   * searches for pictorial evidence skip object-only ones.
+   */
+  holds?: 'pictures' | 'objects';
+  /** Slow to answer: searched only when ticked, or for pictorial evidence. */
+  optIn?: boolean;
 }
 
 /** Museums with a live search integration, in display order. */
@@ -83,12 +91,16 @@ export const SEARCH_SOURCES: SourceInfo[] = [
   { id: 'chicago', label: 'Art Institute of Chicago', shortLabel: 'Chicago', dialect: 'us', citation: 'The Art Institute of Chicago' },
   { id: 'mia', label: 'Minneapolis Institute of Art', shortLabel: 'Mia', dialect: 'us', citation: 'Minneapolis Institute of Art' },
   { id: 'europeana', label: 'Europeana (European museums)', shortLabel: 'Europeana', dialect: 'uk', citation: 'Europeana' },
-  { id: 'smk', label: 'SMK – National Gallery of Denmark', shortLabel: 'SMK', dialect: 'uk', citation: 'Statens Museum for Kunst (SMK), Copenhagen' },
-  { id: 'wellcome', label: 'Wellcome Collection', shortLabel: 'Wellcome', dialect: 'uk', citation: 'Wellcome Collection, London' },
-  { id: 'ksamsok', label: 'K-samsök (Swedish museums)', shortLabel: 'K-samsök', dialect: 'uk', citation: 'K-samsök, Swedish National Heritage Board' },
+  { id: 'smk', label: 'SMK – National Gallery of Denmark', shortLabel: 'SMK', dialect: 'uk', citation: 'Statens Museum for Kunst (SMK), Copenhagen', holds: 'pictures' },
+  { id: 'wellcome', label: 'Wellcome Collection', shortLabel: 'Wellcome', dialect: 'uk', citation: 'Wellcome Collection, London', holds: 'pictures' },
+  { id: 'ksamsok', label: 'K-samsök (Swedish museums)', shortLabel: 'K-samsök', dialect: 'uk', citation: 'K-samsök, Swedish National Heritage Board', holds: 'objects' },
+  { id: 'loc', label: 'Library of Congress', shortLabel: 'LoC', dialect: 'us', citation: 'Library of Congress, Washington, DC', holds: 'pictures', optIn: true },
 ];
 
 export const SEARCH_SOURCE_IDS: MuseumSource[] = SEARCH_SOURCES.map((s) => s.id);
+
+/** Museums searched when none are chosen: all but the slow, opt-in ones. */
+export const DEFAULT_SOURCE_IDS: MuseumSource[] = SEARCH_SOURCES.filter((s) => !s.optIn).map((s) => s.id);
 
 export const MUSEUM_LABELS: Record<string, string> = {
   ...Object.fromEntries(SEARCH_SOURCES.map((s) => [s.id, s.label])),

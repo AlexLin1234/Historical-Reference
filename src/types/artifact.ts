@@ -10,6 +10,7 @@ export type MuseumSource =
   | 'smk'
   | 'wellcome'
   | 'ksamsok'
+  | 'loc'
   | 'rijksmuseum'
   | 'scraped';
 
@@ -87,6 +88,8 @@ export interface SearchResults {
   page: number;
   pageSize: number;
   source: MuseumSource;
+  /** How the query was adapted for this museum, e.g. translated words. */
+  note?: string;
 }
 
 export interface AggregatedSearchResults {

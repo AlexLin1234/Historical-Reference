@@ -3,7 +3,7 @@
 set -euo pipefail
 
 for fn in met-museum va-museum cleveland-museum smithsonian harvard-museum \
-          chicago-museum mia-museum europeana smk-museum wellcome ksamsok firecrawl-scrape vector-search \
+          chicago-museum mia-museum europeana smk-museum wellcome ksamsok loc kit-links firecrawl-scrape vector-search \
           ingest-artifact; do
   echo "Deploying $fn..."
   npx supabase functions deploy "$fn"

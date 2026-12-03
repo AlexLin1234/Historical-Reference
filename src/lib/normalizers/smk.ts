@@ -1,6 +1,6 @@
 import type { NormalizedArtifact } from '@/types/artifact';
 import type { SmkItem } from '@/lib/api/smk';
-import { englishObjectName } from '@/lib/search/nordic';
+import { englishObjectName } from '@/lib/search/translate';
 
 /** Year from an ISO timestamp, BCE included ("-000500-01-01T…" → -500). */
 function isoYear(iso: string | undefined): number | null {

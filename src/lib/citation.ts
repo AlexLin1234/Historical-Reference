@@ -1,5 +1,5 @@
 import type { NormalizedArtifact } from '@/types/artifact';
-import type { Impression, SavedArtifact } from '@/types/collection';
+import { EVIDENCE_LABELS, EVIDENCE_TYPES, type EvidenceType, type Impression, type SavedArtifact } from '@/types/collection';
 import { MUSEUM_CITATIONS, MUSEUM_LABELS } from '@/lib/constants';
 import { dateFit, formatYearRange } from '@/lib/dates';
 import { guessKitSlot, KIT_SLOTS, type KitSlot } from '@/lib/search/categories';
@@ -63,6 +63,25 @@ export function slotOf(artifact: SavedArtifact): KitSlot {
     : guessKitSlot(artifact);
 }
 
+/**
+ * The piece's evidence type: the user's choice, else a guess (pictures for
+ * the pictorial slot, surviving originals for everything else).
+ */
+export function evidenceOf(artifact: SavedArtifact): EvidenceType {
+  if (artifact.evidenceType && EVIDENCE_TYPES.includes(artifact.evidenceType)) return artifact.evidenceType;
+  return slotOf(artifact) === 'Pictorial evidence' ? 'picture' : 'original';
+}
+
+export function evidenceLabel(artifact: SavedArtifact): string {
+  return EVIDENCE_LABELS[evidenceOf(artifact)];
+}
+
+/** Kit slots with no pieces yet, in kit order ("Other references" is never a gap). */
+export function kitGaps(artifacts: SavedArtifact[]): KitSlot[] {
+  const covered = new Set(artifacts.map(slotOf));
+  return KIT_SLOTS.filter((s) => s !== 'Other references' && !covered.has(s));
+}
+
 export function describeFit(artifact: NormalizedArtifact, impression: Impression): {
   fit: ReturnType<typeof dateFit>['fit'];
   label: string;
@@ -117,6 +136,7 @@ export function impressionToMarkdown(
     items.forEach((a, i) => {
       const fit = describeFit(a, impression);
       lines.push(`${i + 1}. ${buildCitation(a, accessed)}`);
+      lines.push(`   - Evidence: ${evidenceLabel(a)}`);
       if (fit.fit !== 'undated') lines.push(`   - Date check: ${fit.label}`);
       if (a.dimensions) lines.push(`   - Dimensions: ${a.dimensions.replace(/\s+/g, ' ').trim()}`);
       const notes = String(a.notes ?? '').trim();
@@ -124,5 +144,7 @@ export function impressionToMarkdown(
     });
     lines.push('');
   }
+  const gaps = kitGaps(artifacts);
+  if (gaps.length > 0) lines.push(`_Not yet evidenced: ${gaps.join(', ')}._`, '');
   return lines.join('\n');
 }

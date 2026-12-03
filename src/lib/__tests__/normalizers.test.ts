@@ -99,3 +99,47 @@ describe('categories', () => {
     expect(guessKitSlot({ ...base, title: 'Turnshoe', objectType: 'Shoe', classification: 'Costume' })).toBe('Footwear & legwear');
   });
 });
+
+describe('normalizeLocItem', () => {
+  it('reads a loc.gov photo record', async () => {
+    const { normalizeLocItem } = await import('@/lib/normalizers/loc');
+    const a = normalizeLocItem({
+      id: 'http://www.loc.gov/item/2011647954/',
+      title: '[Felix Thompson of Company H, 1st Missouri Cavalry Regiment]',
+      date: '1861-01-01',
+      image_url: [
+        'https://tile.loc.gov/storage-services/service/pnp/ppmsca/31400/31452_150px.jpg#h=150&w=134',
+        'https://tile.loc.gov/storage-services/service/pnp/ppmsca/31400/31452t.gif#h=150&w=134',
+        'https://tile.loc.gov/storage-services/service/pnp/ppmsca/31400/31452v.jpg#h=1024&w=914',
+      ],
+      original_format: ['photo, print, drawing'],
+      location: ['united states'],
+      item: {
+        created_published: '[between 1861 and 1865]',
+        call_number: 'AMB/TIN no. 2695 [P&P]',
+        rights_advisory: 'No known restrictions on publication.',
+      },
+    });
+    expect(a).toMatchObject({
+      id: 'loc-2011647954', sourceId: '2011647954', source: 'loc',
+      dateEarliest: 1861, dateLatest: 1865, date: '1861–1865',
+      primaryImageSmall: 'https://tile.loc.gov/storage-services/service/pnp/ppmsca/31400/31452_150px.jpg',
+      primaryImage: 'https://tile.loc.gov/storage-services/service/pnp/ppmsca/31400/31452v.jpg',
+      sourceUrl: 'https://www.loc.gov/item/2011647954/',
+      isPublicDomain: true, accessionNumber: 'AMB/TIN no. 2695 [P&P]',
+    });
+  });
+
+  it('enlarges IIIF thumbnails and falls back to the sortable date', async () => {
+    const { normalizeLocItem } = await import('@/lib/normalizers/loc');
+    const a = normalizeLocItem({
+      id: 'http://lccn.loc.gov/04002831',
+      date: '1890',
+      image_url: ['https://tile.loc.gov/image-services/iiif/public:x:y_0009/full/pct:12.5/0/default.jpg'],
+    });
+    expect(a.sourceId).toBe('04002831');
+    expect(a.dateEarliest).toBe(1890);
+    expect(a.primaryImage).toBe('https://tile.loc.gov/image-services/iiif/public:x:y_0009/full/pct:50/0/default.jpg');
+    expect(a.isPublicDomain).toBe(false);
+  });
+});

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { NormalizedArtifact } from '@/types/artifact';
 import type { Impression, SavedArtifact } from '@/types/collection';
 import { guessKitSlot } from '@/lib/search/categories';
-import { buildCitation, impressionToMarkdown } from '@/lib/citation';
+import { buildCitation, evidenceOf, impressionToMarkdown, kitGaps } from '@/lib/citation';
 import { csvCell, migrate } from '@/lib/storage';
 import { periodSearchHref } from '@/lib/kitSearch';
 import { paramsToSearch } from '@/lib/search/url';
@@ -98,5 +98,46 @@ describe('periodSearchHref', () => {
     const href = periodSearchHref(impression({ region: 'british-isles' }), 'shoe', 'Footwear & legwear');
     const { filters } = paramsToSearch(new URLSearchParams(href.slice(2)));
     expect(filters).toMatchObject({ query: 'shoe', category: 'textiles', region: 'british-isles' });
+  });
+});
+
+describe('evidence type and kit gaps', () => {
+  const saved = (over: Partial<SavedArtifact> = {}): SavedArtifact => ({
+    ...artifact(), savedAt: '', notes: '', tags: [], ...over,
+  });
+
+  it('guesses from the slot and keeps the user’s choice', () => {
+    expect(evidenceOf(saved({ title: 'Sword' }))).toBe('original');
+    expect(evidenceOf(saved({ objectType: 'Painting', title: 'Portrait' }))).toBe('picture');
+    expect(evidenceOf(saved({ title: 'Sword', evidenceType: 'reconstruction' }))).toBe('reconstruction');
+  });
+
+  it('drops unknown evidence types on import', () => {
+    const data = migrate({ artifacts: [saved({ evidenceType: 'rumour' as never })], impressions: [] });
+    expect(data?.artifacts[0].evidenceType).toBeUndefined();
+  });
+
+  it('lists every empty kit area except other references', () => {
+    const gaps = kitGaps([saved({ title: 'Sword' })]);
+    expect(gaps).not.toContain('Weapons');
+    expect(gaps).not.toContain('Other references');
+    expect(gaps).toContain('Camp & domestic');
+    expect(gaps).toHaveLength(8);
+  });
+
+  it('prints the evidence type and the gaps on the sheet', () => {
+    const md = impressionToMarkdown(impression(), [saved({ title: 'Sword', evidenceType: 'reconstruction' })]);
+    expect(md).toContain('Evidence: Later reconstruction or copy');
+    expect(md).toContain('Not yet evidenced: Headwear & helmets');
+  });
+});
+
+describe('opt-in museums', () => {
+  it('leaves the Library of Congress out unless asked or searching pictures', async () => {
+    const { sourcesForSlot } = await import('@/lib/kitSearch');
+    expect(paramsToSearch(new URLSearchParams('q=sword')).filters.sources).not.toContain('loc');
+    expect(paramsToSearch(new URLSearchParams('q=sword&src=loc')).filters.sources).toEqual(['loc']);
+    expect(sourcesForSlot('Clothing')).not.toContain('loc');
+    expect(sourcesForSlot('Pictorial evidence')).toContain('loc');
   });
 });

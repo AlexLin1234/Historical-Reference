@@ -1,5 +1,6 @@
 import type { Impression } from '@/types/collection';
-import { SEARCH_SOURCE_IDS } from '@/lib/constants';
+import { SEARCH_SOURCES } from '@/lib/constants';
+import type { MuseumSource } from '@/types/artifact';
 import { SLOT_CATEGORY, type KitSlot } from '@/lib/search/categories';
 import { getRegion } from '@/lib/search/regions';
 import { periodFor, searchHref } from '@/lib/search/url';
@@ -9,6 +10,18 @@ import { periodFor, searchHref } from '@/lib/search/url';
  * page must also turn up in the searches it links to.
  */
 const DATE_TOLERANCE = 25;
+
+/**
+ * Museums worth asking for a kit slot: a search for shoes skips the
+ * picture-only galleries, a search for pictorial evidence skips the
+ * object-only ones. Fewer museums asked also means a faster page.
+ */
+export function sourcesForSlot(slot?: KitSlot): MuseumSource[] {
+  const skip = !slot ? null : slot === 'Pictorial evidence' ? 'objects' : 'pictures';
+  return SEARCH_SOURCES.filter(
+    (s) => (!skip || s.holds !== skip) && (!s.optIn || slot === 'Pictorial evidence')
+  ).map((s) => s.id);
+}
 
 export function periodSearchHref(imp: Impression, query: string, slot?: KitSlot): string {
   const start = imp.startYear ?? imp.endYear;
@@ -21,7 +34,7 @@ export function periodSearchHref(imp: Impression, query: string, slot?: KitSlot)
         : null,
     category: (slot && SLOT_CATEGORY[slot]) ?? null,
     region: getRegion(imp.region)?.id ?? null,
-    sources: SEARCH_SOURCE_IDS,
+    sources: sourcesForSlot(slot),
     hasImage: true,
   });
 }

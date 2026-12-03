@@ -16,7 +16,7 @@ export interface ParsedQuery {
   dateRange: { startYear: number; endYear: number; label: string } | null;
 }
 
-const STOP_WORDS = new Set([
+export const STOP_WORDS = new Set([
   'a', 'an', 'and', 'the', 'of', 'in', 'on', 'for', 'with', 'from', 'to', 'by', 'at', 'or',
 ]);
 

@@ -129,6 +129,18 @@ export function SearchResults({
         />
       )}
 
+      {results.results.some((r) => r.note) && (
+        <ul className="space-y-0.5 text-xs text-steel dark:text-steel-light">
+          {results.results
+            .filter((r) => r.note)
+            .map((r) => (
+              <li key={r.source}>
+                <span className="font-medium">{SHORT.get(r.source) ?? r.source}:</span> {r.note}
+              </li>
+            ))}
+        </ul>
+      )}
+
       {artifacts.length > 0 && (
         <div>
           <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm text-steel dark:text-steel-light">

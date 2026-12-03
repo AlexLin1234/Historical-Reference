@@ -1,6 +1,7 @@
 import type { NormalizedArtifact } from '@/types/artifact';
-import type { Impression, SavedArtifact, SessionCollection } from '@/types/collection';
+import { EVIDENCE_TYPES, type EvidenceType, type Impression, type SavedArtifact, type SessionCollection } from '@/types/collection';
 import { getRegion } from '@/lib/search/regions';
+import { MUSEUM_LABELS } from '@/lib/constants';
 
 export const STORAGE_KEY = 'reenactors-reference-collection';
 const SCHEMA_VERSION = 2;
@@ -28,9 +29,33 @@ const strings = (v: unknown): string[] =>
 const webUrl = (v: unknown): string | null =>
   typeof v === 'string' && /^https?:\/\//i.test(v.trim()) ? v.trim() : null;
 
+/** Optional text: strings kept, numbers stringified, anything else dropped. */
+const optText = (v: unknown): string | null =>
+  typeof v === 'string' ? v || null : typeof v === 'number' && Number.isFinite(v) ? String(v) : null;
+
+const TEXT_FIELDS = [
+  'period', 'culture', 'classification', 'objectType', 'medium', 'dimensions', 'artist',
+  'artistBio', 'description', 'department', 'gallery', 'country', 'region', 'creditLine',
+  'accessionNumber', 'holder',
+] as const;
+
+/** Records must name a source the app knows and an id within it. */
+function isUsableArtifact(a: unknown): a is SavedArtifact {
+  if (!a || typeof a !== 'object') return false;
+  const r = a as Record<string, unknown>;
+  return (
+    typeof r.id === 'string' && r.id !== '' &&
+    typeof r.source === 'string' && Object.hasOwn(MUSEUM_LABELS, r.source) &&
+    (typeof r.sourceId === 'string' || typeof r.sourceId === 'number') && String(r.sourceId) !== ''
+  );
+}
+
 function cleanArtifact(a: SavedArtifact): SavedArtifact {
+  const text = Object.fromEntries(TEXT_FIELDS.map((k) => [k, optText(a[k as keyof SavedArtifact])]));
   return {
     ...a,
+    ...text,
+    sourceId: String(a.sourceId),
     title: str(a.title) || 'Untitled',
     date: str(a.date),
     sourceUrl: webUrl(a.sourceUrl) ?? '',
@@ -41,8 +66,11 @@ function cleanArtifact(a: SavedArtifact): SavedArtifact {
     tags: strings(a.tags),
     dateEarliest: year(a.dateEarliest),
     dateLatest: year(a.dateLatest),
+    isPublicDomain: a.isPublicDomain === true,
+    savedAt: str(a.savedAt),
     kitSlot: typeof a.kitSlot === 'string' ? a.kitSlot : undefined,
-  };
+    evidenceType: EVIDENCE_TYPES.includes(a.evidenceType as EvidenceType) ? a.evidenceType : undefined,
+  } as SavedArtifact;
 }
 
 function cleanImpression(i: Impression): Impression {
@@ -72,9 +100,7 @@ export function migrate(parsed: unknown): SessionCollection | null {
   const now = new Date().toISOString();
   return {
     version: SCHEMA_VERSION,
-    artifacts: data.artifacts
-      .filter((a) => a && typeof a === 'object' && typeof a.id === 'string')
-      .map(cleanArtifact),
+    artifacts: (data.artifacts as unknown[]).filter(isUsableArtifact).map(cleanArtifact),
     impressions: Array.isArray(data.impressions)
       ? data.impressions
           .filter((i) => i && typeof i === 'object' && typeof i.id === 'string')
@@ -167,7 +193,7 @@ export function removeArtifact(artifactId: string): void {
 
 export function updateSavedArtifact(
   artifactId: string,
-  patch: Partial<Pick<SavedArtifact, 'notes' | 'tags' | 'kitSlot'>>
+  patch: Partial<Pick<SavedArtifact, 'notes' | 'tags' | 'kitSlot' | 'evidenceType'>>
 ): void {
   update((c) => ({
     ...c,

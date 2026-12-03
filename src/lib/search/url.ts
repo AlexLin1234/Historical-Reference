@@ -1,5 +1,5 @@
 import type { MuseumSource, SearchFilters, SortOrder, TimePeriod } from '@/types/artifact';
-import { REENACTMENT_ERAS, SEARCH_SOURCE_IDS, TIME_PERIODS } from '@/lib/constants';
+import { DEFAULT_SOURCE_IDS, REENACTMENT_ERAS, SEARCH_SOURCE_IDS, TIME_PERIODS } from '@/lib/constants';
 import { formatYearRange } from '@/lib/dates';
 import { getRegion } from './regions';
 
@@ -34,7 +34,7 @@ export function paramsToSearch(params: URLSearchParams): { filters: SearchFilter
 
   const src = params.get('src');
   const sources = src === null
-    ? SEARCH_SOURCE_IDS
+    ? DEFAULT_SOURCE_IDS
     : (src.split(',').filter((s) => SEARCH_SOURCE_IDS.includes(s as MuseumSource)) as MuseumSource[]);
 
   const sort = params.get('sort') as SortOrder | null;
@@ -64,10 +64,10 @@ export function searchToParams(filters: SearchFilters, page = 1): string {
   }
   if (filters.category) params.set('cat', filters.category);
   if (filters.region) params.set('region', filters.region);
-  const all =
-    filters.sources.length === SEARCH_SOURCE_IDS.length &&
-    SEARCH_SOURCE_IDS.every((s) => filters.sources.includes(s));
-  if (!all) params.set('src', filters.sources.join(','));
+  const isDefault =
+    filters.sources.length === DEFAULT_SOURCE_IDS.length &&
+    DEFAULT_SOURCE_IDS.every((s) => filters.sources.includes(s));
+  if (!isDefault) params.set('src', filters.sources.join(','));
   if (!filters.hasImage) params.set('img', '0');
   if (filters.sort && filters.sort !== 'relevance') params.set('sort', filters.sort);
   if (filters.literal) params.set('lit', '1');

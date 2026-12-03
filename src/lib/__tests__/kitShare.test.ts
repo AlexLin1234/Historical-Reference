@@ -23,7 +23,7 @@ function piece(n: number, over: Partial<SavedArtifact> = {}): SavedArtifact {
 
 describe('kit links', () => {
   it('round-trips a kit', async () => {
-    const pieces = [piece(1), piece(2, { notes: 'Ünïcödé ✓' })];
+    const pieces = [piece(1), piece(2, { notes: 'Ünïcödé ✓', evidenceType: 'reconstruction' })];
     const kit = await decodeKit(`#${await encodeKit(impression, pieces)}`);
     expect(kit!.impression).toMatchObject({
       name: impression.name, description: impression.description, startYear: 1471, endYear: 1471,
@@ -31,7 +31,7 @@ describe('kit links', () => {
     });
     expect(kit!.artifacts[1]).toMatchObject({
       id: 'cma-2', title: 'Sallet 2', accessionNumber: '1916.2', notes: 'Ünïcödé ✓',
-      kitSlot: 'Headwear & helmets', primaryImageSmall: 'https://images.example.org/2/small.jpg',
+      kitSlot: 'Headwear & helmets', evidenceType: 'reconstruction', primaryImageSmall: 'https://images.example.org/2/small.jpg',
       // Left out of links:
       description: null, tags: [],
     });
@@ -46,6 +46,27 @@ describe('kit links', () => {
     expect(await decodeKit('')).toBeNull();
     expect(await decodeKit('#k=not-really-deflate')).toBeNull();
     expect(await decodeKit('#k=<script>')).toBeNull();
+  });
+
+  it('stops expanding a crafted link at the size cap', async () => {
+    // ~3 MB of JSON that compresses to a few KB.
+    const bomb = JSON.stringify({ v: 1, i: { name: 'x' }, a: [{ id: 'a', notes: ' '.repeat(3_000_000) }] });
+    const stream = new Blob([bomb]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+    const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+    const b64 = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    expect(b64.length).toBeLessThan(20_000);
+    expect(await decodeKit(`#k=${b64}`)).toBeNull();
+  });
+
+  it('drops pieces with an unknown source and coerces text fields', async () => {
+    const kit = await decodeKit(
+      `#${await encodeKit(impression, [
+        piece(1, { source: 'nowhere' as never }),
+        piece(2, { culture: { evil: 1 } as never, artist: 42 as never }),
+      ])}`
+    );
+    expect(kit!.artifacts.map((a) => a.id)).toEqual(['cma-2']);
+    expect(kit!.artifacts[0]).toMatchObject({ culture: null, artist: '42', sourceId: '2' });
   });
 
   it('drops pieces whose links are not web links', async () => {
