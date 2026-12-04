@@ -30,7 +30,7 @@ function fromBase64Url(text: string): Uint8Array {
 /** Decompress with a running size cap; null when too large or not deflate. */
 async function inflate(bytes: Uint8Array): Promise<string | null> {
   try {
-    const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+    const reader = new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
     const chunks: Uint8Array[] = [];
     let total = 0;
     for (;;) {
@@ -43,7 +43,7 @@ async function inflate(bytes: Uint8Array): Promise<string | null> {
       }
       chunks.push(value);
     }
-    return new TextDecoder().decode(new Uint8Array(await new Blob(chunks).arrayBuffer()));
+    return new TextDecoder().decode(new Uint8Array(await new Blob(chunks as BlobPart[]).arrayBuffer()));
   } catch {
     return null;
   }

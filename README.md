@@ -87,7 +87,7 @@ npm install -g supabase
 supabase login
 supabase link --project-ref your-project-id
 ./deploy-functions.sh        # or deploy-functions.ps1 on Windows
-supabase db push             # creates the shared_kits table used by short kit links
+supabase db push             # creates the shared_kits (short kit links) and upstream_cache tables
 ```
 
 Then add whichever museum keys you have (all optional, all free):
@@ -130,6 +130,9 @@ Search box ──▶ URL (?q=…&from=…&to=…)            the URL is the sear
                  ▼
    one Edge Function per museum, in parallel      query rewritten to each museum's
    (validation, rate limit, timeout, retries)     spelling; filters mapped to its API
+   Met and Chicago answers are cached in          shared by all visitors; a museum that
+   the upstream_cache table                       blocks us gets a 90 s rest and the
+                                                  stored copy is served meanwhile
                  │
                  ▼
    normalize ──▶ rank across museums ──▶ interleave ──▶ results

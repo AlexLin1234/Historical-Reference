@@ -1,9 +1,13 @@
-import { handleCors, jsonResponse, errorResponse, checkRateLimit, validateString, validateInt, optionalInt, fetchUpstream, handleError, placeName } from '../_shared/cors.ts';
+import { handleCors, jsonResponse, errorResponse, checkRateLimit, validateString, validateInt, optionalInt, handleError, placeName } from '../_shared/cors.ts';
+import { cachedUpstream, cachedUpstreamMany } from '../_shared/cache.ts';
 
 const BASE_URL = 'https://collectionapi.metmuseum.org/public/collection/v1/';
 // The v1 search endpoint was retired on 2026-10-01; v1.1 is paginated.
 const SEARCH_URL = 'https://collectionapi.metmuseum.org/public/collection/v1.1/search';
 const NAME = 'Met Museum';
+// Searches are cached for a few hours; object records hardly ever change.
+const SEARCH_TTL = 6 * 3600;
+const OBJECT_TTL = 7 * 86_400;
 
 Deno.serve(async (req) => {
   const corsResp = handleCors(req);
@@ -49,7 +53,11 @@ Deno.serve(async (req) => {
         params.set('dateEnd', String(dateEnd ?? 3000));
       }
 
-      const data = await fetchUpstream(`${SEARCH_URL}?${params.toString()}`, NAME, {}, 12000, 2);
+      const data = await cachedUpstream(`${SEARCH_URL}?${params.toString()}`, NAME, {
+        timeoutMs: 12000,
+        retries: 1,
+        ttlSeconds: SEARCH_TTL,
+      });
       return jsonResponse({ success: true, data }, 200, req);
     }
 
@@ -57,7 +65,11 @@ Deno.serve(async (req) => {
       const objectId = validateInt(body.objectId, 'objectId', 1, 99999999);
       if (objectId instanceof Response) return objectId;
 
-      const data = await fetchUpstream(`${BASE_URL}objects/${objectId}`, NAME, {}, 12000, 2);
+      const data = await cachedUpstream(`${BASE_URL}objects/${objectId}`, NAME, {
+        timeoutMs: 12000,
+        retries: 1,
+        ttlSeconds: OBJECT_TTL,
+      });
       return jsonResponse({ success: true, data }, 200, req);
     }
 
@@ -73,19 +85,22 @@ Deno.serve(async (req) => {
         .filter((id: number) => Number.isInteger(id) && id > 0 && id < 100000000);
 
       // Individual objects can 404 (withdrawn records); skip those, keep order.
-      // Fetched a few at a time: large bursts trip the Met's bot protection.
-      const objects: unknown[] = [];
-      const CONCURRENCY = 5;
-      for (let i = 0; i < ids.length; i += CONCURRENCY) {
-        const results = await Promise.allSettled(
-          ids
-            .slice(i, i + CONCURRENCY)
-            .map((id: number) => fetchUpstream(`${BASE_URL}objects/${id}`, NAME, {}, 8000, 2))
-        );
-        for (const r of results) if (r.status === 'fulfilled' && r.value) objects.push(r.value);
-      }
+      // Cached records need no request; the rest are fetched a few at a time,
+      // since large bursts trip the Met's bot protection.
+      const results = await cachedUpstreamMany(
+        ids.map((id: number) => `${BASE_URL}objects/${id}`),
+        NAME,
+        { timeoutMs: 8000, retries: 1, ttlSeconds: OBJECT_TTL, concurrency: 5 }
+      );
+      const objects = results
+        .filter((r): r is PromiseFulfilledResult<unknown> => r.status === 'fulfilled' && !!r.value)
+        .map((r) => r.value);
 
       if (ids.length > 0 && objects.length === 0) {
+        const limited = results.find(
+          (r) => r.status === 'rejected' && /limiting requests/.test(String((r as PromiseRejectedResult).reason?.message))
+        );
+        if (limited) return handleError((limited as PromiseRejectedResult).reason, req);
         return errorResponse(`${NAME} API did not return any of the requested objects`, 502, req);
       }
       return jsonResponse({ success: true, data: objects }, 200, req);

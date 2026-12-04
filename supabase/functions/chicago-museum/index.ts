@@ -1,4 +1,5 @@
-import { handleCors, jsonResponse, errorResponse, checkRateLimit, validateString, validateInt, optionalInt, fetchUpstream, handleError, placeList } from '../_shared/cors.ts';
+import { handleCors, jsonResponse, errorResponse, checkRateLimit, validateString, validateInt, optionalInt, handleError, placeList } from '../_shared/cors.ts';
+import { cachedUpstream } from '../_shared/cache.ts';
 
 const BASE_URL = 'https://api.artic.edu/api/v1/artworks';
 const NAME = 'Art Institute of Chicago';
@@ -10,6 +11,8 @@ const FIELDS = [
 ];
 // The API asks clients to identify themselves.
 const HEADERS = { 'AIC-User-Agent': 'reenactors-reference (museum search app)' };
+const SEARCH_TTL = 6 * 3600;
+const OBJECT_TTL = 7 * 86_400;
 
 Deno.serve(async (req) => {
   const corsResp = handleCors(req);
@@ -75,10 +78,10 @@ Deno.serve(async (req) => {
         );
       }
 
-      const data = await fetchUpstream(
+      const data = await cachedUpstream(
         `${BASE_URL}/search?params=${encodeURIComponent(JSON.stringify(search))}`,
         NAME,
-        { headers: HEADERS }
+        { init: { headers: HEADERS }, ttlSeconds: SEARCH_TTL }
       );
       return jsonResponse({ success: true, data }, 200, req);
     }
@@ -88,8 +91,9 @@ Deno.serve(async (req) => {
       if (artworkId instanceof Response) return artworkId;
 
       const params = new URLSearchParams({ fields: FIELDS.join(',') });
-      const data = await fetchUpstream(`${BASE_URL}/${artworkId}?${params.toString()}`, NAME, {
-        headers: HEADERS,
+      const data = await cachedUpstream(`${BASE_URL}/${artworkId}?${params.toString()}`, NAME, {
+        init: { headers: HEADERS },
+        ttlSeconds: OBJECT_TTL,
       });
       return jsonResponse({ success: true, data }, 200, req);
     }
