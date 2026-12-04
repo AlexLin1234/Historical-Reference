@@ -36,7 +36,7 @@ Deno.serve(async (req) => {
         params.set('dates', `${yearFrom ?? 1}/${yearTo ?? 3000}`);
       }
       // The photos format: prints, photographs and illustrated books, not newspapers.
-      const data = await fetchUpstream(`${BASE_URL}/photos/?${params.toString()}`, NAME, {}, 13_000);
+      const data = await fetchUpstream(`${BASE_URL}/photos/?${params.toString()}`, NAME, {}, 27_000);
       return jsonResponse(
         {
           success: true,

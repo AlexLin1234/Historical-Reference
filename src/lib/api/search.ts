@@ -244,11 +244,18 @@ const searchSmithsonianSource: Searcher = async (q, page, pageSize) => {
     dateTo: q.dateRange?.endYear,
   });
   const artifacts = (resp.rows || []).map(normalizeSmithsonianItem);
+  // Records the server matched as having images sometimes arrive without
+  // image URLs (some in 2026-11, every record by 2026-12). Imageless records
+  // are dropped when others on the page have pictures; when none do, the
+  // API is withholding them, so the records are kept with a note instead of
+  // the museum silently returning nothing.
+  const withholding =
+    q.hasImage && artifacts.length > 0 && artifacts.every((a) => !a.primaryImage && !a.primaryImageSmall);
   return {
-    // Many records flagged online_media_type:Images carry no image URLs
-    // (National Museum of American History records, as of 2026-11), so the
-    // image filter is also checked here against what was actually returned.
-    artifacts: clientFilter(artifacts, q, { region: !!q.region }),
+    note: withholding
+      ? 'The Smithsonian is not sending pictures at the moment; open a record on the Smithsonian site to see its images.'
+      : undefined,
+    artifacts: clientFilter(artifacts, q, { region: !!q.region, image: withholding }),
     totalResults: resp.rowCount ?? 0,
     page,
     pageSize,
@@ -496,6 +503,9 @@ const LABELS = new Map(SEARCH_SOURCES.map((s) => [s.id, s.label]));
  * all results. Past this, that museum is skipped and reported instead.
  */
 const SOURCE_TIMEOUT_MS = 15_000;
+/** Opt-in museums are slow by nature; someone who ticked one will wait longer. */
+const OPT_IN_TIMEOUT_MS = 30_000;
+const OPT_IN = new Set(SEARCH_SOURCES.filter((s) => s.optIn).map((s) => s.id));
 
 function deadline<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -569,7 +579,7 @@ export async function searchAllMuseums(
           page,
           pageSize
         ),
-        SOURCE_TIMEOUT_MS,
+        OPT_IN.has(source) ? OPT_IN_TIMEOUT_MS : SOURCE_TIMEOUT_MS,
         `${LABELS.get(source) ?? source} took too long to answer and was skipped`
       );
       return { source, result };
