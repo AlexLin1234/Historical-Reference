@@ -15,7 +15,7 @@ export default function ScrapePage() {
       <div className="mb-8">
         <h1 className="mb-2 text-3xl font-bold">Web Scrape</h1>
         <p className="text-steel dark:text-steel-light">
-          Search and scrape artifact data from famous museums without public APIs
+          Read one object page from a museum without a public API and save it to your collection
         </p>
       </div>
 
@@ -28,7 +28,7 @@ export default function ScrapePage() {
       {/* Results */}
       {scrapedArtifact && !isLoading && (
         <div className="mt-8">
-          <ScrapeResults artifact={scrapedArtifact} />
+          <ScrapeResults key={scrapedArtifact.id} artifact={scrapedArtifact} />
         </div>
       )}
     </div>

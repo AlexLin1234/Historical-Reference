@@ -196,7 +196,6 @@ export function guessKitSlot(a: NormalizedArtifact): KitSlot {
 
 /** Search category that best covers a kit slot (for "find more" links). */
 export const SLOT_CATEGORY: Partial<Record<KitSlot, string>> = {
-  'Headwear & helmets': 'textiles',
   'Body armour': 'arms-armor',
   Clothing: 'textiles',
   'Footwear & legwear': 'textiles',

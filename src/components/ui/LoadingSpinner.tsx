@@ -1,7 +1,7 @@
 export function LoadingSpinner({ size = 24 }: { size?: number }) {
   return (
     <svg
-      className="animate-spin text-brass"
+      className="animate-spin text-brass dark:text-brass-light"
       width={size}
       height={size}
       viewBox="0 0 24 24"

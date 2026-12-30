@@ -8,6 +8,7 @@ import { ArtifactDetail } from '@/components/artifact/ArtifactDetail';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { ErrorMessage } from '@/components/ui/ErrorMessage';
 import { useCollection } from '@/hooks/useCollection';
+import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { refreshSavedArtifact } from '@/lib/storage';
 import { getClevelandArtwork } from '@/lib/api/cleveland';
 import { getVAObject } from '@/lib/api/va';
@@ -31,6 +32,8 @@ import { getWellcomeWork } from '@/lib/api/wellcome';
 import { normalizeWellcomeWork } from '@/lib/normalizers/wellcome';
 import { getKsamsokItem } from '@/lib/api/ksamsok';
 import { getLocItem } from '@/lib/api/loc';
+import { getPrincetonObject } from '@/lib/api/princeton';
+import { normalizePrincetonObject } from '@/lib/normalizers/princeton';
 import { normalizeLocItem } from '@/lib/normalizers/loc';
 import { normalizeKsamsokItem, ksamsokUri } from '@/lib/normalizers/ksamsok';
 
@@ -52,6 +55,7 @@ const FETCHERS: Partial<Record<MuseumSource, (id: string) => Promise<NormalizedA
   mia: async (id) => normalizeMiaObject(await getMiaObject(numericId(id))),
   europeana: async (id) => normalizeEuropeanaItem(await getEuropeanaItem(europeanaRecordId(id))),
   smk: async (id) => normalizeSmkItem(await getSmkItem(id)),
+  princeton: async (id) => normalizePrincetonObject(await getPrincetonObject(id)),
   wellcome: async (id) => normalizeWellcomeWork(await getWellcomeWork(id)),
   ksamsok: async (id) => normalizeKsamsokItem(await getKsamsokItem(ksamsokUri(id))),
   loc: async (id) => {
@@ -98,6 +102,7 @@ export default function ArtifactPage() {
   const artifact = current?.artifact ?? saved ?? null;
   const error = current?.error ?? (!fetcher && !saved ? 'This record is no longer available.' : null);
   const isLoading = !artifact && !error;
+  useDocumentTitle(artifact?.title);
 
   const back = (
     <button

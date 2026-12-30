@@ -12,7 +12,7 @@ export function Header() {
     <header className="sticky top-0 z-40 print:hidden border-b border-black/10 bg-parchment/80 backdrop-blur-sm dark:border-white/10 dark:bg-ink/80">
       <div className="mx-auto flex h-14 max-w-7xl items-center justify-between px-4">
         <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight">
-          <span className="text-brass">RR</span>
+          <span className="text-brass dark:text-brass-light">RR</span>
           <span className="hidden sm:inline">Reenactor&apos;s Reference</span>
         </Link>
 

@@ -17,8 +17,9 @@ import { searchSmk } from './smk';
 import { searchWellcome } from './wellcome';
 import { searchLoc } from './loc';
 import { searchKsamsok } from './ksamsok';
+import { searchPrinceton } from './princeton';
 import { FunctionError } from './invoke';
-import { vectorSearch } from './vector-search';
+import { vectorSearch, type VectorMatch } from './vector-search';
 import { normalizeClevelandArtwork } from '@/lib/normalizers/cleveland';
 import { normalizeVASearchRecord } from '@/lib/normalizers/va';
 import { normalizeMetObject } from '@/lib/normalizers/met';
@@ -31,6 +32,7 @@ import { normalizeSmkItem } from '@/lib/normalizers/smk';
 import { normalizeWellcomeWork } from '@/lib/normalizers/wellcome';
 import { normalizeLocItem, locItemId } from '@/lib/normalizers/loc';
 import { normalizeKsamsokItem } from '@/lib/normalizers/ksamsok';
+import { normalizePrincetonObject } from '@/lib/normalizers/princeton';
 import { DEFAULT_PAGE_SIZE, SEARCH_SOURCES } from '@/lib/constants';
 import { parseQuery } from '@/lib/search/query';
 import { relatedSearches, suggestCorrection, toDialect } from '@/lib/search/lexicon';
@@ -78,7 +80,9 @@ async function fanOut<T>(
       }
     }
   }
-  return { items, total: results.reduce((sum, r) => sum + r.total, 0) };
+  // Paging advances every place together, so the largest sets how many pages
+  // there are; a sum would hide later pages of a place with many results.
+  return { items, total: Math.max(0, ...results.map((r) => r.total)) * keys.length };
 }
 
 function placeKeys(region: Region | null, max = MAX_PLACE_VARIANTS): (string | undefined)[] {
@@ -457,6 +461,25 @@ const searchLocSource: Searcher = async (q, page, pageSize) => {
   };
 };
 
+const searchPrincetonSource: Searcher = async (q, page, pageSize) => {
+  // The search takes words only; dates, places and images are checked here
+  // on the full records the function fetches for each hit.
+  const resp = await searchPrinceton({ query: q.text, size: Math.min(pageSize, 30), from: (page - 1) * pageSize });
+  const artifacts = (resp.objects || []).map(normalizePrincetonObject);
+  const kept = clientFilter(artifacts, q, {});
+  return {
+    note:
+      q.dateRange && kept.length < artifacts.length
+        ? 'Princeton cannot filter by date itself, so its pages are shorter when a date is set.'
+        : undefined,
+    artifacts: kept,
+    totalResults: resp.total ?? 0,
+    page,
+    pageSize,
+    source: 'princeton',
+  };
+};
+
 const SOURCE_SEARCHERS: Partial<Record<MuseumSource, Searcher>> = {
   met: searchMetSource,
   va: searchVASource,
@@ -470,6 +493,7 @@ const SOURCE_SEARCHERS: Partial<Record<MuseumSource, Searcher>> = {
   wellcome: searchWellcomeSource,
   ksamsok: searchKsamsokSource,
   loc: searchLocSource,
+  princeton: searchPrincetonSource,
 };
 
 /**
@@ -491,16 +515,12 @@ export async function searchOneSource(
   );
 }
 
-export function registerSourceSearcher(source: MuseumSource, searcher: Searcher) {
-  SOURCE_SEARCHERS[source] = searcher;
-}
-
 const DIALECTS = new Map(SEARCH_SOURCES.map((s) => [s.id, s.dialect]));
 const LABELS = new Map(SEARCH_SOURCES.map((s) => [s.id, s.label]));
 
 /**
- * The page waits for every museum it asked, so one slow museum would hold up
- * all results. Past this, that museum is skipped and reported instead.
+ * Results show as each museum answers. A museum still silent after this is
+ * reported as skipped, so the page can say the search has finished.
  */
 const SOURCE_TIMEOUT_MS = 15_000;
 /** Opt-in museums are slow by nature; someone who ticked one will wait longer. */
@@ -545,13 +565,19 @@ function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T
 const SEMANTIC_MIN_SIMILARITY = 0.86;
 const SEMANTIC_MAX_EXTRA = 10;
 
-export async function searchAllMuseums(
-  filters: SearchFilters,
-  page: number = 1,
-  pageSize: number = DEFAULT_PAGE_SIZE
-): Promise<AggregatedSearchResults> {
-  const parsed = parseQuery(filters.query, { literal: filters.literal });
+/** A search's parsed text, dates and region, shared by every museum asked. */
+export interface PreparedSearch {
+  filters: SearchFilters;
+  parsed: ReturnType<typeof parseQuery>;
+  dateRange: { startYear: number; endYear: number; label: string } | null;
+  dateFromQuery: boolean;
+  region: Region | null;
+  /** The chosen museums that have a searcher. */
+  sources: MuseumSource[];
+}
 
+export function prepareSearch(filters: SearchFilters): PreparedSearch {
+  const parsed = parseQuery(filters.query, { literal: filters.literal });
   // An explicit date filter wins over a date typed into the query.
   const dateFromQuery = !filters.timePeriod && parsed.dateRange !== null;
   const dateRange = filters.timePeriod
@@ -561,71 +587,89 @@ export async function searchAllMuseums(
         label: filters.timePeriod.label,
       }
     : parsed.dateRange;
+  return {
+    filters,
+    parsed,
+    dateRange,
+    dateFromQuery,
+    region: getRegion(filters.region) ?? null,
+    sources: filters.sources.filter((s) => SOURCE_SEARCHERS[s]),
+  };
+}
 
-  const sources = filters.sources.filter((s) => SOURCE_SEARCHERS[s]);
-  const region = getRegion(filters.region);
+export type SourceOutcome =
+  | { source: MuseumSource; result: SearchResults; error?: undefined }
+  | { source: MuseumSource; result?: undefined; error: string; notConfigured?: boolean };
 
-  const keywordSearches = sources.map(async (source) => {
-    try {
-      const result = await deadline(
-        SOURCE_SEARCHERS[source]!(
-          {
-            text: toDialect(parsed.text, DIALECTS.get(source) ?? 'us'),
-            dateRange,
-            category: filters.category,
-            region,
-            hasImage: filters.hasImage,
-          },
-          page,
-          pageSize
-        ),
-        OPT_IN.has(source) ? OPT_IN_TIMEOUT_MS : SOURCE_TIMEOUT_MS,
-        `${LABELS.get(source) ?? source} took too long to answer and was skipped`
-      );
-      return { source, result };
-    } catch (err) {
-      return {
-        source,
-        error: (err as Error).message,
-        notConfigured: err instanceof FunctionError && err.code === 'not_configured',
-      };
-    }
-  });
+/** Ask one museum. Never rejects: a failure is an outcome with an error. */
+export async function searchSource(
+  prep: PreparedSearch,
+  source: MuseumSource,
+  page: number,
+  pageSize: number = DEFAULT_PAGE_SIZE
+): Promise<SourceOutcome> {
+  try {
+    const result = await deadline(
+      SOURCE_SEARCHERS[source]!(
+        {
+          text: toDialect(prep.parsed.text, DIALECTS.get(source) ?? 'us'),
+          dateRange: prep.dateRange,
+          category: prep.filters.category,
+          region: prep.region,
+          hasImage: prep.filters.hasImage,
+        },
+        page,
+        pageSize
+      ),
+      OPT_IN.has(source) ? OPT_IN_TIMEOUT_MS : SOURCE_TIMEOUT_MS,
+      `${LABELS.get(source) ?? source} took too long to answer and was skipped`
+    );
+    return { source, result };
+  } catch (err) {
+    return {
+      source,
+      error: (err as Error).message || 'Search failed',
+      notConfigured: err instanceof FunctionError && err.code === 'not_configured',
+    };
+  }
+}
 
-  // Semantic matches from the optional vector index. Best-effort and bounded:
-  // it must never hold up or break a keyword search.
-  const semanticSearch =
-    page === 1 && sources.length > 0
-      ? withTimeout(
-          vectorSearch({
-            query: parsed.text,
-            limit: 40,
-            source: sources.length === 1 ? sources[0] : null,
-            dateFrom: dateRange?.startYear ?? null,
-            dateTo: dateRange?.endYear ?? null,
-            hasImage: filters.hasImage,
-          }),
-          2500,
-          []
-        )
-      : Promise.resolve([]);
+/**
+ * Semantic matches from the optional vector index. Best-effort and bounded:
+ * it must never hold up or break a keyword search.
+ */
+export function semanticSearch(prep: PreparedSearch, page: number): Promise<VectorMatch[]> {
+  if (page !== 1 || prep.sources.length === 0) return Promise.resolve([]);
+  return withTimeout(
+    vectorSearch({
+      query: prep.parsed.text,
+      limit: 40,
+      source: prep.sources.length === 1 ? prep.sources[0] : null,
+      dateFrom: prep.dateRange?.startYear ?? null,
+      dateTo: prep.dateRange?.endYear ?? null,
+      hasImage: prep.filters.hasImage,
+    }),
+    2500,
+    []
+  );
+}
 
-  const [outcomes, semanticMatches] = await Promise.all([
-    Promise.all(keywordSearches),
-    semanticSearch,
-  ]);
-
+/**
+ * Merge whatever has answered so far into one ranked list. `pending` lists
+ * museums still being asked, so results can be shown as they arrive.
+ */
+export function combineResults(
+  prep: PreparedSearch,
+  outcomes: SourceOutcome[],
+  semanticMatches: VectorMatch[],
+  pending: MuseumSource[] = []
+): AggregatedSearchResults {
+  const { parsed, dateRange, region, filters, sources } = prep;
   const results: SearchResults[] = [];
   const errors: AggregatedSearchResults['errors'] = [];
   for (const outcome of outcomes) {
     if (outcome.result) results.push(outcome.result);
-    else {
-      errors.push({
-        source: outcome.source,
-        message: outcome.error ?? 'Search failed',
-        notConfigured: outcome.notConfigured,
-      });
-    }
+    else errors.push({ source: outcome.source, message: outcome.error, notConfigured: outcome.notConfigured });
   }
 
   const semantic = new Map<string, number>();
@@ -654,6 +698,8 @@ export async function searchAllMuseums(
   );
 
   const total = results.reduce((sum, r) => sum + r.totalResults, 0);
+  // Only suggest a spelling once every museum has had its say.
+  const corrected = pending.length === 0 && total < 10 ? suggestCorrection(parsed.text) : null;
 
   return {
     results,
@@ -661,12 +707,28 @@ export async function searchAllMuseums(
     interpretation: {
       text: parsed.text,
       dateRange,
-      dateFromQuery,
+      dateFromQuery: prep.dateFromQuery,
       excluded: parsed.excluded,
     },
     related: relatedSearches(parsed.text, 8),
-    didYouMean: total < 10 ? suggestCorrection(parsed.text) : null,
-    isLoading: false,
+    // Keep the excluded words; the date is carried over as a filter by the page.
+    didYouMean: corrected ? [corrected, ...parsed.excluded.map((w) => `-${w}`)].join(' ') : null,
+    isLoading: pending.length > 0,
+    pending,
     errors,
   };
+}
+
+/** Search every chosen museum and wait for all of them (scripts and tests). */
+export async function searchAllMuseums(
+  filters: SearchFilters,
+  page: number = 1,
+  pageSize: number = DEFAULT_PAGE_SIZE
+): Promise<AggregatedSearchResults> {
+  const prep = prepareSearch(filters);
+  const [outcomes, semanticMatches] = await Promise.all([
+    Promise.all(prep.sources.map((source) => searchSource(prep, source, page, pageSize))),
+    semanticSearch(prep, page),
+  ]);
+  return combineResults(prep, outcomes, semanticMatches);
 }

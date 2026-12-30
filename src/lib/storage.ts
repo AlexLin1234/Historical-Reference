@@ -1,5 +1,5 @@
 import type { NormalizedArtifact } from '@/types/artifact';
-import { EVIDENCE_TYPES, type EvidenceType, type Impression, type SavedArtifact, type SessionCollection } from '@/types/collection';
+import { EVIDENCE_TYPES, type EvidenceType, type Impression, type KitPiece, type SavedArtifact, type SessionCollection } from '@/types/collection';
 import { getRegion } from '@/lib/search/regions';
 import { MUSEUM_LABELS } from '@/lib/constants';
 
@@ -73,6 +73,26 @@ function cleanArtifact(a: SavedArtifact): SavedArtifact {
   } as SavedArtifact;
 }
 
+function cleanPieces(v: unknown): Record<string, KitPiece> | undefined {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
+  const out: [string, KitPiece][] = [];
+  for (const [id, raw] of Object.entries(v)) {
+    if (!raw || typeof raw !== 'object') continue;
+    const r = raw as Record<string, unknown>;
+    const piece: KitPiece = {};
+    if (typeof r.notes === 'string') piece.notes = r.notes;
+    if (typeof r.kitSlot === 'string') piece.kitSlot = r.kitSlot;
+    if (EVIDENCE_TYPES.includes(r.evidenceType as EvidenceType)) piece.evidenceType = r.evidenceType as EvidenceType;
+    if (Object.keys(piece).length > 0) out.push([id, piece]);
+  }
+  return out.length > 0 ? Object.fromEntries(out) : undefined;
+}
+
+/** Copies of a kit's pieces carrying that kit's details (for display, export, sharing). */
+export function withKitDetails(impression: Impression, artifacts: SavedArtifact[]): SavedArtifact[] {
+  return artifacts.map((a) => ({ ...a, ...impression.pieces?.[a.id] }));
+}
+
 function cleanImpression(i: Impression): Impression {
   const now = new Date().toISOString();
   return {
@@ -83,6 +103,7 @@ function cleanImpression(i: Impression): Impression {
     endYear: year(i.endYear),
     region: typeof i.region === 'string' && getRegion(i.region) ? i.region : null,
     artifactIds: strings(i.artifactIds),
+    pieces: cleanPieces(i.pieces),
     createdAt: str(i.createdAt) || now,
     updatedAt: str(i.updatedAt) || now,
   };
@@ -115,6 +136,35 @@ export function migrate(parsed: unknown): SessionCollection | null {
 
 let cache: SessionCollection | null = null;
 const listeners = new Set<() => void>();
+
+/** A piece taken out of the collection, kept so the removal can be undone. */
+export interface RemovedPiece {
+  artifact: SavedArtifact;
+  /** Kits it was in, with its place in each (kits keep their own details of it). */
+  kits: { id: string; index: number }[];
+}
+
+export interface StorageStatus {
+  /** The browser refused the last save; changes live only in this tab. */
+  saveFailed: boolean;
+  lastRemoved: RemovedPiece | null;
+}
+
+let status: StorageStatus = { saveFailed: false, lastRemoved: null };
+
+function setStatus(patch: Partial<StorageStatus>) {
+  const next = { ...status, ...patch };
+  if (next.saveFailed === status.saveFailed && next.lastRemoved === status.lastRemoved) return;
+  status = next;
+  emit();
+}
+
+export function getStatus(): StorageStatus {
+  return status;
+}
+
+const SERVER_STATUS: StorageStatus = Object.freeze({ saveFailed: false, lastRemoved: null });
+export const getServerStatus = () => SERVER_STATUS;
 
 function read(): SessionCollection {
   if (typeof window === 'undefined') return EMPTY_COLLECTION;
@@ -157,11 +207,14 @@ export function subscribe(listener: () => void): () => void {
 function update(fn: (c: SessionCollection) => SessionCollection): void {
   const next = { ...fn(getCollection()), updatedAt: new Date().toISOString() };
   cache = next;
+  let saved = true;
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
   } catch {
-    // Quota exceeded or storage disabled: keep working from memory.
+    // Quota exceeded or storage disabled: keep working from memory and say so.
+    saved = false;
   }
+  status = { ...status, saveFailed: !saved };
   emit();
 }
 
@@ -180,6 +233,13 @@ export function saveArtifact(artifact: NormalizedArtifact, notes = '', tags: str
 }
 
 export function removeArtifact(artifactId: string): void {
+  const c0 = getCollection();
+  const artifact = c0.artifacts.find((a) => a.id === artifactId);
+  if (!artifact) return;
+  const kits = c0.impressions
+    .filter((i) => i.artifactIds.includes(artifactId))
+    .map((i) => ({ id: i.id, index: i.artifactIds.indexOf(artifactId) }));
+  status = { ...status, lastRemoved: { artifact, kits } };
   update((c) => ({
     ...c,
     artifacts: c.artifacts.filter((a) => a.id !== artifactId),
@@ -191,6 +251,31 @@ export function removeArtifact(artifactId: string): void {
   }));
 }
 
+/** Put back the last removed piece, with its notes and kit places. */
+export function undoRemove(): void {
+  const removed = status.lastRemoved;
+  if (!removed) return;
+  status = { ...status, lastRemoved: null };
+  update((c) => {
+    if (c.artifacts.some((a) => a.id === removed.artifact.id)) return c;
+    return {
+      ...c,
+      artifacts: [...c.artifacts, removed.artifact],
+      impressions: c.impressions.map((i) => {
+        const place = removed.kits.find((k) => k.id === i.id);
+        if (!place || i.artifactIds.includes(removed.artifact.id)) return i;
+        const ids = [...i.artifactIds];
+        ids.splice(Math.min(place.index, ids.length), 0, removed.artifact.id);
+        return { ...i, artifactIds: ids };
+      }),
+    };
+  });
+}
+
+export function dismissRemoved(): void {
+  setStatus({ lastRemoved: null });
+}
+
 export function updateSavedArtifact(
   artifactId: string,
   patch: Partial<Pick<SavedArtifact, 'notes' | 'tags' | 'kitSlot' | 'evidenceType'>>
@@ -198,6 +283,16 @@ export function updateSavedArtifact(
   update((c) => ({
     ...c,
     artifacts: c.artifacts.map((a) => (a.id === artifactId ? { ...a, ...patch } : a)),
+  }));
+}
+
+/** Overwrite a saved piece's descriptive fields (notes, kit places and tags are kept). */
+export function editSavedArtifact(artifactId: string, fields: Partial<NormalizedArtifact>): void {
+  update((c) => ({
+    ...c,
+    artifacts: c.artifacts.map((a) =>
+      a.id === artifactId ? { ...a, ...fields, id: a.id, source: a.source, sourceId: a.sourceId } : a
+    ),
   }));
 }
 
@@ -221,10 +316,6 @@ export function refreshSavedArtifact(artifact: NormalizedArtifact): void {
       artifacts: c.artifacts.map((a) => (a.id === artifact.id ? merged : a)),
     }));
   }
-}
-
-export function isArtifactSaved(artifactId: string): boolean {
-  return getCollection().artifacts.some((a) => a.id === artifactId);
 }
 
 export function clearCollection(): void {
@@ -263,6 +354,18 @@ export function updateImpression(
 
 export function deleteImpression(id: string): void {
   update((c) => ({ ...c, impressions: c.impressions.filter((i) => i.id !== id) }));
+}
+
+/** Change a piece's details in one kit only. */
+export function updateKitPiece(impressionId: string, artifactId: string, patch: KitPiece): void {
+  update((c) => ({
+    ...c,
+    impressions: c.impressions.map((i) =>
+      i.id === impressionId
+        ? { ...i, pieces: { ...i.pieces, [artifactId]: { ...i.pieces?.[artifactId], ...patch } } }
+        : i
+    ),
+  }));
 }
 
 export function setArtifactInImpression(
@@ -337,9 +440,14 @@ export function saveSharedKit(kit: { impression: Impression; artifacts: SavedArt
     const have = new Set(c.artifacts.map((a) => a.id));
     const added = kit.artifacts
       .filter((a) => a.sourceUrl !== '' && !have.has(a.id))
-      .map((a) => ({ ...a, savedAt: now }));
+      .map((a) => ({ ...a, savedAt: now, notes: '' }));
+    // The sender's details belong to this kit, not to pieces already saved here.
+    const pieces = Object.fromEntries(
+      kit.artifacts.map((a) => [a.id, { notes: a.notes, kitSlot: a.kitSlot, evidenceType: a.evidenceType }])
+    );
     const impression: Impression = {
       ...kit.impression,
+      pieces: cleanPieces(pieces),
       id,
       artifactIds: kit.artifacts.map((a) => a.id).filter((x) => have.has(x) || added.some((a) => a.id === x)),
       createdAt: now,

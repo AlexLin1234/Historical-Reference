@@ -142,7 +142,7 @@ export function ImpressionForm({
       <div className="flex gap-3">
         <button
           type="submit"
-          className="rounded-lg bg-brass px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-brass-light dark:bg-brass-light dark:text-ink dark:hover:bg-brass"
+          className="rounded-lg bg-brass px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-brass-dark dark:bg-brass-light dark:text-ink dark:hover:bg-brass-light/80"
         >
           {submitLabel}
         </button>

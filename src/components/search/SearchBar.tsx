@@ -51,7 +51,7 @@ export function SearchBar({
         )}
         <button
           type="submit"
-          className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md bg-brass px-4 py-2 font-medium text-white transition-colors hover:bg-brass-light dark:bg-brass-light dark:text-ink dark:hover:bg-brass"
+          className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md bg-brass px-4 py-2 font-medium text-white transition-colors hover:bg-brass-dark dark:bg-brass-light dark:text-ink dark:hover:bg-brass-light/80"
         >
           Search
         </button>

@@ -6,6 +6,7 @@ import { SearchBar } from '@/components/search/SearchBar';
 import { FilterPanel } from '@/components/search/FilterPanel';
 import { SearchResults } from '@/components/search/SearchResults';
 import { useSearch } from '@/hooks/useSearch';
+import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { paramsToSearch, searchHref } from '@/lib/search/url';
 import type { SearchFilters } from '@/types/artifact';
 
@@ -19,11 +20,16 @@ function SearchPage() {
   );
   const { results, isLoading, hasQuery, retry } = useSearch(filters, page);
   const resultsRef = useRef<HTMLDivElement>(null);
+  useDocumentTitle(filters.query.trim() ? `${filters.query.trim()}: search` : null);
 
-  // Every change is a navigation: the URL is the search state.
+  // Every change is a navigation: the URL is the search state. A new search
+  // or page adds a history entry; a filter tweak replaces the current one, so
+  // Back leaves the search instead of undoing each tick.
   const go = useCallback(
-    (update: Partial<SearchFilters>, nextPage = 1) => {
-      router.push(searchHref({ ...filters, ...update }, nextPage), { scroll: false });
+    (update: Partial<SearchFilters>, nextPage = 1, replace = false) => {
+      const href = searchHref({ ...filters, ...update }, nextPage);
+      if (replace) router.replace(href, { scroll: false });
+      else router.push(href, { scroll: false });
     },
     [router, filters]
   );
@@ -54,7 +60,7 @@ function SearchPage() {
       </div>
 
       <div className="mb-8">
-        <FilterPanel filters={filters} onFilterChange={(update) => go(update)} />
+        <FilterPanel filters={filters} onFilterChange={(update) => go(update, 1, true)} />
       </div>
 
       <div ref={resultsRef} className="scroll-mt-20">

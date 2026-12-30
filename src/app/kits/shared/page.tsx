@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { ArrowLeft, BookmarkPlus, Check, Copy, Printer } from 'lucide-react';
 import type { SavedArtifact } from '@/types/collection';
 import { useCopy } from '@/hooks/useCopy';
@@ -81,6 +82,7 @@ export default function SharedKitPage() {
   const [state, setState] = useState<State>({ status: 'loading' });
   // One copy per click: the button stays disabled while the page navigates.
   const [saving, setSaving] = useState(false);
+  useDocumentTitle(state.status === 'ready' ? `${state.kit.impression.name} (shared kit)` : null);
 
   useEffect(() => {
     let stale = false;
@@ -156,7 +158,7 @@ export default function SharedKitPage() {
               setSaving(true);
               router.push(`/kits/${saveSharedKit(kit)}`);
             }}
-            className="disabled:opacity-60 inline-flex items-center gap-2 rounded-lg bg-brass px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-brass-light dark:bg-brass-light dark:text-ink dark:hover:bg-brass"
+            className="disabled:opacity-60 inline-flex items-center gap-2 rounded-lg bg-brass px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-brass-dark dark:bg-brass-light dark:text-ink dark:hover:bg-brass-light/80"
           >
             <BookmarkPlus size={15} />
             {saving ? 'Saving…' : 'Save a copy to my kits'}

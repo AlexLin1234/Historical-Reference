@@ -6,8 +6,9 @@ import { useState } from 'react';
 import { ArrowLeft, Check, Copy, Download, Link2, Pencil, Printer, Search, Trash2, X } from 'lucide-react';
 import { EVIDENCE_LABELS, EVIDENCE_TYPES, type EvidenceType, type Impression, type SavedArtifact } from '@/types/collection';
 import { useCollection } from '@/hooks/useCollection';
+import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { useCopy } from '@/hooks/useCopy';
-import { deleteImpression, setArtifactInImpression, updateImpression, updateSavedArtifact } from '@/lib/storage';
+import { deleteImpression, setArtifactInImpression, updateImpression, updateKitPiece, withKitDetails } from '@/lib/storage';
 import {
   buildCitation,
   describeFit,
@@ -21,7 +22,7 @@ import {
 } from '@/lib/citation';
 import { KIT_SLOTS, type KitSlot } from '@/lib/search/categories';
 import { getRegion } from '@/lib/search/regions';
-import { periodSearchHref } from '@/lib/kitSearch';
+import { periodSearchHref, SLOT_QUERY } from '@/lib/kitSearch';
 import { encodeKit, LONG_LINK, SHARE_PATH } from '@/lib/kitShare';
 import { createShortKitLink } from '@/lib/api/kitLinks';
 import { ImpressionForm } from '@/components/kits/ImpressionForm';
@@ -33,13 +34,6 @@ import { NotesField } from '@/components/kits/NotesField';
 
 const buttonClass =
   'inline-flex items-center gap-2 rounded-lg border border-black/20 px-3 py-2 text-sm font-medium transition-colors hover:bg-black/5 dark:border-white/20 dark:hover:bg-white/5';
-
-/** Search words for a kit area with no pieces yet (the slot's category does the rest). */
-const GAP_QUERY: Partial<Record<KitSlot, string>> = {
-  'Footwear & legwear': 'shoe',
-  'Belts, bags & accessories': 'belt',
-  'Camp & domestic': 'vessel',
-};
 
 function KitEntry({ artifact, impression }: { artifact: SavedArtifact; impression: Impression }) {
   const fit = describeFit(artifact, impression);
@@ -90,6 +84,7 @@ function KitEntry({ artifact, impression }: { artifact: SavedArtifact; impressio
             key={artifact.id}
             artifactId={artifact.id}
             value={artifact.notes}
+            onSave={(text) => updateKitPiece(impression.id, artifact.id, { notes: text })}
             rows={2}
             maxLength={4000}
             aria-label={`Notes on ${artifact.title}`}
@@ -98,7 +93,7 @@ function KitEntry({ artifact, impression }: { artifact: SavedArtifact; impressio
           />
           <select
             value={slotOf(artifact)}
-            onChange={(e) => updateSavedArtifact(artifact.id, { kitSlot: e.target.value })}
+            onChange={(e) => updateKitPiece(impression.id, artifact.id, { kitSlot: e.target.value })}
             aria-label={`Kit area for ${artifact.title}`}
             className="h-fit rounded border border-black/20 bg-white px-2 py-1.5 text-sm dark:border-white/20 dark:bg-ink"
           >
@@ -110,7 +105,7 @@ function KitEntry({ artifact, impression }: { artifact: SavedArtifact; impressio
           </select>
           <select
             value={evidenceOf(artifact)}
-            onChange={(e) => updateSavedArtifact(artifact.id, { evidenceType: e.target.value as EvidenceType })}
+            onChange={(e) => updateKitPiece(impression.id, artifact.id, { evidenceType: e.target.value as EvidenceType })}
             aria-label={`Evidence type for ${artifact.title}`}
             className="h-fit rounded border border-black/20 bg-white px-2 py-1.5 text-sm dark:border-white/20 dark:bg-ink"
           >
@@ -147,6 +142,7 @@ export default function ImpressionPage() {
   const [adding, setAdding] = useState(false);
 
   const impression = collection.impressions.find((i) => i.id === params.id);
+  useDocumentTitle(impression?.name);
 
   const back = (
     <Link
@@ -171,7 +167,11 @@ export default function ImpressionPage() {
   }
 
   const byId = new Map(collection.artifacts.map((a) => [a.id, a]));
-  const items = impression.artifactIds.map((id) => byId.get(id)).filter((a) => a !== undefined);
+  // Each piece carries this kit's notes, area and evidence type.
+  const items = withKitDetails(
+    impression,
+    impression.artifactIds.map((id) => byId.get(id)).filter((a) => a !== undefined)
+  );
   const groups = groupBySlot(items);
   const available = collection.artifacts.filter((a) => !impression.artifactIds.includes(a.id));
   const dates = impressionDates(impression);
@@ -323,7 +323,7 @@ export default function ImpressionPage() {
             {gaps.map((slot) => (
               <Link
                 key={slot}
-                href={periodSearchHref(impression, GAP_QUERY[slot] ?? '', slot)}
+                href={periodSearchHref(impression, SLOT_QUERY[slot], slot)}
                 className="inline-flex items-center gap-1.5 rounded-full border border-black/15 px-3 py-1 transition-colors hover:border-brass hover:text-brass dark:border-white/20 dark:hover:border-brass-light dark:hover:text-brass-light"
               >
                 <Search size={13} aria-hidden />
