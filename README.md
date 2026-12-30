@@ -8,17 +8,17 @@ A historical artifact search app for reenactors and living historians. It search
 
 ## ✨ Features
 
-- **Multi-museum search** across eleven collections in parallel (twelve with the Library of Congress ticked), merged into one ranked list (a museum that takes longer than 15 seconds is skipped with a note)
+- **Multi-museum search** across twelve collections in parallel (thirteen with the Library of Congress ticked), merged into one ranked list. Results show as each museum answers; one that takes longer than 15 seconds is skipped with a note
 - **Search that understands dates**: `15th century sallet`, `frock coat 1860s` and `brooch 900-1066` become a date filter; `"quoted phrases"` and `-exclusions` work too
 - **Reenactment eras** (Viking Age, Wars of the Roses, American Civil War…) and custom year ranges, plus region, category, museum, image and sort controls
 - **Translated searches**: English words are translated for SMK (Danish), K-samsök (Swedish) and Europeana (German, Dutch, French, Swedish, Danish), and the results say which words were searched and which had no translation
 - **Related searches** from a reenactment vocabulary (helmet → sallet, bascinet, kettle hat…) and typo suggestions
-- **Impressions (kits)**: group saved pieces by portrayal, see which are in period, list every kit area with no evidence yet (each with a one-click search for the kit's dates and region), mark each piece as a surviving original, contemporary picture or later reconstruction, and print or export a documentation sheet
+- **Impressions (kits)**: group saved pieces by portrayal, see which are in period, list every kit area with no evidence yet (each with a one-click search for the kit's dates and region), mark each piece as a surviving original, contemporary picture or later reconstruction, and print or export a documentation sheet. Notes, kit area and evidence type are kept per kit. Result cards have an "add to kit" menu with a date check
 - **Shareable kit links**: send an impression to your group as a single link; they see a read-only documentation sheet and can save a copy (nothing is uploaded: the kit travels inside the link). For a large kit you can copy a short link instead, which stores the kit in the `shared_kits` table
 - **Citations** with accession numbers on every artifact, plus your own research notes
 - **Shareable searches**: the search lives in the URL, so results survive the back button and can be sent to your group
-- **Collection management**: save, annotate, export as JSON or CSV, and import a backup
-- **Web scraping** via Firecrawl for museums without public APIs
+- **Collection management**: save, search, sort, annotate, export as JSON or CSV, and import a backup
+- **Web scraping** via Firecrawl for museums without public APIs: paste the address of one object page. Limited to 25 pages per person and 300 for the site per day, counted in the `scrape_usage` table
 - **Dark/light mode**, responsive, print-friendly
 
 ---
@@ -38,11 +38,12 @@ A historical artifact search app for reenactors and living historians. It search
 | SMK – National Gallery of Denmark | No | Paintings, prints and drawings. Catalogued in Danish: English search words are sent with their Danish translations (`src/lib/search/translate.ts`) |
 | Wellcome Collection | No | Prints, drawings and manuscripts with public-domain images: pictorial evidence of dress, trades and soldiers |
 | K-samsök (Swedish museums) | No | Swedish History Museum, Army Museum, Livrustkammaren and regional museums; strong on Viking-age and medieval finds. Catalogued in Swedish (translated like SMK). Only production dates count: acquisition dates are ignored |
+| Princeton University Art Museum | No | Its search takes words only and returns no years or places, so each result's record is fetched as well (cached for a week). Date and region filters are applied afterwards, so its pages can be short |
 | Library of Congress | No | Prints, photographs and illustrated books (Civil War portraits, fashion plates). CE dates only. Off by default because loc.gov often takes over 10 seconds to answer (it gets 30 seconds instead of the usual 15): tick it under Museums; kit searches for pictorial evidence include it |
 
 All three keys are free. Museums without a key are skipped with a small note instead of an error.
 
-Evaluated but not added: Science Museum Group, Museums Victoria, Auckland War Memorial Museum and Finna (their firewalls reject server-to-server requests), Nationalmuseet Denmark (its API returns server errors), DigitaltMuseum (needs an API key on request), Portable Antiquities Scheme (same, but its records are available through Europeana), and Rijksmuseum (its new API returns bare IDs that each need a further Linked Art lookup; its collection is also in Europeana), Yale LUX (answers server requests with a bot-check page), Nationalmuseum Sweden (its API returns server errors), Paris Musées (needs a free API token, refused without one) and Deutsche Digitale Bibliothek (needs a free API key; much of it is also in Europeana). Paris Musées and DDB can be added once keys are set up.
+Evaluated but not added: Science Museum Group, Museums Victoria, Auckland War Memorial Museum and Finna (their firewalls reject server-to-server requests), Nationalmuseet Denmark (its API returns server errors), DigitaltMuseum (needs an API key on request), Portable Antiquities Scheme (same, but its records are available through Europeana), and Rijksmuseum (its new API returns bare IDs that each need a further Linked Art lookup; its collection is also in Europeana), Yale LUX (answers server requests with a bot-check page), Nationalmuseum Sweden (its API returns server errors), Paris Musées (needs a free API token, refused without one) and Deutsche Digitale Bibliothek (needs a free API key; much of it is also in Europeana). Paris Musées and DDB can be added once keys are set up. Walters Art Museum closed its API in 2023 and publishes CSV files only, which would suit the vector index; Getty's SPARQL search took 4.6 seconds for one title search.
 
 ---
 
@@ -87,7 +88,7 @@ npm install -g supabase
 supabase login
 supabase link --project-ref your-project-id
 ./deploy-functions.sh        # or deploy-functions.ps1 on Windows
-supabase db push             # creates the shared_kits (short kit links) and upstream_cache tables
+supabase db push             # creates the shared_kits (short kit links), upstream_cache and scrape_usage tables
 ```
 
 Then add whichever museum keys you have (all optional, all free):

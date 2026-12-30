@@ -12,6 +12,23 @@ import { periodFor, searchHref } from '@/lib/search/url';
 const DATE_TOLERANCE = 25;
 
 /**
+ * Search words for a kit area with no pieces yet. Museums need a query, so
+ * every area has one; the slot's category narrows it where one fits.
+ */
+export const SLOT_QUERY: Record<KitSlot, string> = {
+  'Headwear & helmets': 'helmet',
+  'Body armour': 'armor',
+  Clothing: 'coat',
+  'Footwear & legwear': 'shoe',
+  Weapons: 'sword',
+  'Belts, bags & accessories': 'belt',
+  'Jewellery & dress fittings': 'brooch',
+  'Camp & domestic': 'vessel',
+  'Pictorial evidence': 'portrait',
+  'Other references': 'costume',
+};
+
+/**
  * Museums worth asking for a kit slot: a search for shoes skips the
  * picture-only galleries, a search for pictorial evidence skips the
  * object-only ones. Fewer museums asked also means a faster page.

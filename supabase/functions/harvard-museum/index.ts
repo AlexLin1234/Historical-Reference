@@ -1,4 +1,6 @@
 import { handleCors, jsonResponse, errorResponse, checkRateLimit, validateString, validateInt, optionalInt, fetchUpstream, handleError, placeList } from '../_shared/cors.ts';
+import { withoutKey } from '../_shared/redact.ts';
+import { phraseValue, safeQueryText } from './query.ts';
 
 const BASE_URL = 'https://api.harvardartmuseums.org/';
 const API_KEY = Deno.env.get('HARVARD_API_KEY') || '';
@@ -23,8 +25,10 @@ Deno.serve(async (req) => {
     const { action } = body;
 
     if (action === 'search') {
-      const query = validateString(body.query, 'query');
-      if (query instanceof Response) return query;
+      const raw = validateString(body.query, 'query');
+      if (raw instanceof Response) return raw;
+      const query = safeQueryText(raw);
+      if (!query) return errorResponse('query has no searchable words', 400, req);
       const size = validateInt(body.size ?? 20, 'size', 1, 100);
       if (size instanceof Response) return size;
       const page = validateInt(body.page ?? 1, 'page', 1, 10000);
@@ -41,7 +45,7 @@ Deno.serve(async (req) => {
       // syntax). Undated objects carry datebegin 0, so CE ranges exclude them.
       const clauses: string[] = [];
       if (cultures.length > 0) {
-        clauses.push(`(${cultures.map((c) => `culture:"${c}"`).join(' OR ')})`);
+        clauses.push(`(${cultures.map((c) => `culture:"${phraseValue(c)}"`).join(' OR ')})`);
       }
       if (dateFrom !== undefined) clauses.push(`dateend:>=${dateFrom}`);
       if (dateTo !== undefined) clauses.push(`datebegin:<=${dateTo}`);
@@ -61,7 +65,7 @@ Deno.serve(async (req) => {
       if (classification) params.set('classification', String(classification).slice(0, 200));
 
       const data = await fetchUpstream(`${BASE_URL}object?${params.toString()}`, 'Harvard Art Museums');
-      return jsonResponse({ success: true, data }, 200, req);
+      return jsonResponse({ success: true, data: withoutKey(data, API_KEY) }, 200, req);
     }
 
     if (action === 'object') {
@@ -73,7 +77,7 @@ Deno.serve(async (req) => {
         `${BASE_URL}object/${objectId}?${params.toString()}`,
         'Harvard Art Museums'
       );
-      return jsonResponse({ success: true, data }, 200, req);
+      return jsonResponse({ success: true, data: withoutKey(data, API_KEY) }, 200, req);
     }
 
     return errorResponse('Invalid action. Use "search" or "object".', 400, req);

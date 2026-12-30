@@ -1,4 +1,43 @@
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { handleCors, jsonResponse, errorResponse, checkRateLimit, handleError } from '../_shared/cors.ts';
+
+/** Pages one caller may read per day, and the whole site per day. */
+const PER_CALLER_PER_DAY = 25;
+const SITE_PER_DAY = 300;
+
+const SUPABASE_URL = Deno.env.get('SUPABASE_URL');
+const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+const db = SUPABASE_URL && SERVICE_KEY
+  ? createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } })
+  : null;
+
+async function callerKey(req: Request): Promise<string> {
+  const ip =
+    req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+    req.headers.get('cf-connecting-ip') ||
+    'unknown';
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`scrape:${ip}`));
+  return Array.from(new Uint8Array(digest).slice(0, 12), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * Count this read against the daily caps, stored in the database so every
+ * function instance shares them. Without a database the read is refused:
+ * an unbounded scraper could spend the whole Firecrawl credit.
+ */
+async function withinDailyQuota(req: Request): Promise<boolean> {
+  if (!db) return false;
+  const { data, error } = await db.rpc('take_scrape_quota', {
+    p_caller: await callerKey(req),
+    p_per_caller: PER_CALLER_PER_DAY,
+    p_total: SITE_PER_DAY,
+  });
+  if (error) {
+    console.error('scrape quota check failed', error.message);
+    return false;
+  }
+  return data === true;
+}
 
 const ALLOWED_DOMAINS = [
   'www.britishmuseum.org',
@@ -7,7 +46,6 @@ const ALLOWED_DOMAINS = [
   'www.nationalgallery.org.uk',
   'www.rijksmuseum.nl',
   'collections.mfa.org',
-  'wallacelive.wallacecollection.org',
   'collections.royalarmouries.org',
 ];
 
@@ -45,6 +83,14 @@ Deno.serve(async (req) => {
 
     if (!isAllowedUrl(url)) {
       return errorResponse('URL domain is not in the allowed list. Only known museum domains are permitted.', 400, req);
+    }
+
+    if (!(await withinDailyQuota(req))) {
+      return errorResponse(
+        `The daily limit for reading pages has been reached (${PER_CALLER_PER_DAY} per person, ${SITE_PER_DAY} for the site). Try again tomorrow.`,
+        429,
+        req
+      );
     }
 
     const resp = await fetch('https://api.firecrawl.dev/v2/scrape', {

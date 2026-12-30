@@ -27,7 +27,7 @@ export function SaveButton({ artifact, variant = 'default' }: SaveButtonProps) {
         onClick={handleToggle}
         className={`flex shrink-0 items-center gap-2 rounded-lg px-4 py-2 font-medium transition-colors print:hidden ${
           saved
-            ? 'bg-brass text-white hover:bg-brass-light dark:bg-brass-light dark:text-ink dark:hover:bg-brass'
+            ? 'bg-brass text-white hover:bg-brass-dark dark:bg-brass-light dark:text-ink dark:hover:bg-brass-light/80'
             : 'border border-black/20 bg-white hover:bg-black/5 dark:border-white/20 dark:bg-ink dark:hover:bg-white/5'
         }`}
       >
@@ -44,7 +44,7 @@ export function SaveButton({ artifact, variant = 'default' }: SaveButtonProps) {
       aria-label={saved ? 'Remove from collection' : 'Save to collection'}
     >
       {saved ? (
-        <BookmarkCheck size={18} className="text-brass" />
+        <BookmarkCheck size={18} className="text-brass dark:text-brass-light" />
       ) : (
         <Bookmark size={18} className="text-steel dark:text-steel-light" />
       )}

@@ -1,13 +1,14 @@
 'use client';
 
 import { useState } from 'react';
-import { Filter } from 'lucide-react';
+import { ChevronDown, Filter } from 'lucide-react';
 import {
   TIME_PERIODS,
   REENACTMENT_ERAS,
   CATEGORIES,
   SEARCH_SOURCES,
   SEARCH_SOURCE_IDS,
+  DEFAULT_SOURCE_IDS,
 } from '@/lib/constants';
 import { periodFor } from '@/lib/search/url';
 import { REGIONS } from '@/lib/search/regions';
@@ -95,15 +96,35 @@ export function FilterPanel({ filters, onFilterChange }: FilterPanelProps) {
   const presetLabel =
     period && PRESETS.some((p) => p.label === period.label) ? period.label : period ? 'custom' : '';
   const allSelected = filters.sources.length === SEARCH_SOURCE_IDS.length;
+  const defaultSources =
+    filters.sources.length === DEFAULT_SOURCE_IDS.length &&
+    DEFAULT_SOURCE_IDS.every((s) => filters.sources.includes(s));
+  const active = [
+    !!period,
+    !!filters.category,
+    !!filters.region,
+    !!filters.sort && filters.sort !== 'relevance',
+    !defaultSources,
+    !filters.hasImage,
+  ].filter(Boolean).length;
+  // On small screens the filters start folded so results are visible.
+  const [open, setOpen] = useState(false);
 
   return (
     <div className="rounded-lg border border-black/10 bg-white p-4 dark:border-white/10 dark:bg-ink">
-      <div className="mb-3 flex items-center gap-2 text-sm font-medium">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-controls="filter-fields"
+        className="flex w-full items-center gap-2 text-sm font-medium sm:pointer-events-none sm:mb-3"
+      >
         <Filter size={16} aria-hidden />
-        <span>Filters</span>
-      </div>
+        <span>Filters{active > 0 ? ` (${active} set)` : ''}</span>
+        <ChevronDown size={16} aria-hidden className={`ml-auto transition-transform sm:hidden ${open ? 'rotate-180' : ''}`} />
+      </button>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div id="filter-fields" className={`${open ? 'mt-3 grid' : 'hidden'} gap-4 sm:mt-0 sm:grid sm:grid-cols-2 lg:grid-cols-4`}>
         <div>
           <label htmlFor="filter-period" className={labelClass}>
             Time period

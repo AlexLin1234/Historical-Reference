@@ -1,4 +1,5 @@
 import { handleCors, jsonResponse, errorResponse, checkRateLimit, validateString, validateInt, optionalInt, fetchUpstream, handleError, placeList } from '../_shared/cors.ts';
+import { withoutKey } from '../_shared/redact.ts';
 
 // Europeana aggregates thousands of European museums, including finds
 // recorded by the Portable Antiquities Scheme and Scandinavian armouries.
@@ -78,7 +79,7 @@ Deno.serve(async (req) => {
       const data = await fetchUpstream(`${BASE_URL}?${params.toString()}`, NAME);
       if (data?.success === false) return errorResponse(`${NAME} rejected the search`, 502, req);
       return jsonResponse(
-        { success: true, data: { totalResults: data.totalResults ?? 0, items: data.items ?? [] } },
+        { success: true, data: { totalResults: data.totalResults ?? 0, items: withoutKey(data.items ?? [], API_KEY) } },
         200,
         req
       );
@@ -100,7 +101,7 @@ Deno.serve(async (req) => {
       const data = await fetchUpstream(`${BASE_URL}?${params.toString()}`, NAME);
       const item = data?.items?.[0];
       if (!item) return errorResponse(`${NAME}: record not found`, 404, req);
-      return jsonResponse({ success: true, data: item }, 200, req);
+      return jsonResponse({ success: true, data: withoutKey(item, API_KEY) }, 200, req);
     }
 
     return errorResponse('Invalid action. Use "search" or "object".', 400, req);

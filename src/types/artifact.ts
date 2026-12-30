@@ -11,6 +11,7 @@ export type MuseumSource =
   | 'wellcome'
   | 'ksamsok'
   | 'loc'
+  | 'princeton'
   | 'rijksmuseum'
   | 'scraped';
 
@@ -106,5 +107,7 @@ export interface AggregatedSearchResults {
   related: string[];
   didYouMean: string | null;
   isLoading: boolean;
+  /** Museums still being asked; their results join the list when they answer. */
+  pending: MuseumSource[];
   errors: { source: MuseumSource; message: string; notConfigured?: boolean }[];
 }

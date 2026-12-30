@@ -141,3 +141,14 @@ describe('opt-in museums', () => {
     expect(sourcesForSlot('Pictorial evidence')).toContain('loc');
   });
 });
+
+describe('kit gap searches', () => {
+  it('give every kit area a query, so each link runs a search', async () => {
+    const { SLOT_QUERY } = await import('@/lib/kitSearch');
+    const { KIT_SLOTS } = await import('@/lib/search/categories');
+    for (const slot of KIT_SLOTS) {
+      const href = periodSearchHref(impression(), SLOT_QUERY[slot], slot);
+      expect(paramsToSearch(new URLSearchParams(href.split('?')[1])).filters.query.trim()).not.toBe('');
+    }
+  });
+});

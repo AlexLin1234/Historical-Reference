@@ -1,4 +1,18 @@
 import type { NormalizedArtifact } from '@/types/artifact';
+import { parseYearRange } from '@/lib/dates';
+
+/** Same page, same id: saving a page twice updates one entry. */
+export function scrapedId(url: string): string {
+  let h = 5381;
+  for (const ch of url.trim().replace(/[#?].*$/, '').replace(/\/+$/, '')) h = ((h * 33) ^ ch.charCodeAt(0)) >>> 0;
+  return `scraped-${h.toString(36)}`;
+}
+
+/** Year range from free date text such as "c. 1480–1500" or "16th century". */
+export function scrapedYears(date: string | null | undefined): { dateEarliest: number | null; dateLatest: number | null } {
+  const range = parseYearRange(date);
+  return { dateEarliest: range?.earliest ?? null, dateLatest: range?.latest ?? null };
+}
 
 export function normalizeScrapeResult(
   markdown: string,
@@ -21,16 +35,16 @@ export function normalizeScrapeResult(
     return null;
   };
 
-  const id = `scraped-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const id = scrapedId(sourceUrl);
+  const date = extractField(['Date', 'Production date', 'Dated', 'Period', 'Year', 'Created']) || '';
 
   return {
     id,
     sourceId: id,
     source: 'scraped',
     title: metadata.title || extractField(['Title', 'Object', 'Name']) || 'Untitled',
-    date: extractField(['Date', 'Period', 'Year', 'Created']) || '',
-    dateEarliest: null,
-    dateLatest: null,
+    date,
+    ...scrapedYears(date),
     period: extractField(['Period', 'Era']) || null,
     culture: extractField(['Culture', 'Origin', 'Country']) || null,
     classification: extractField(['Classification', 'Type', 'Category', 'Object Type']) || null,

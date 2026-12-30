@@ -27,6 +27,9 @@ export interface SavedArtifact extends NormalizedArtifact {
  * An "impression" is a reenactment persona / kit: a named portrayal with a
  * target date range, backed by the museum pieces that document it.
  */
+/** Per-kit details of a piece: the same sword can serve two kits differently. */
+export type KitPiece = Partial<Pick<SavedArtifact, 'notes' | 'kitSlot' | 'evidenceType'>>;
+
 export interface Impression {
   id: string;
   name: string;
@@ -36,6 +39,11 @@ export interface Impression {
   /** Region id from `src/lib/search/regions.ts`, used to narrow kit searches. */
   region?: string | null;
   artifactIds: string[];
+  /**
+   * What this kit says about each piece, by artifact id. Anything not set
+   * here falls back to the saved piece's own value.
+   */
+  pieces?: Record<string, KitPiece>;
   createdAt: string;
   updatedAt: string;
 }

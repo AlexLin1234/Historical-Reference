@@ -7,9 +7,12 @@
   --color-foreground: var(--foreground);
   --color-parchment: #F5F0E8;
   --color-ink: #1A1A2E;
-  --color-brass: #B8860B;
+  /* Brass and steel are dark enough for 4.5:1 on parchment and white;
+     brass-light is for dark mode. */
+  --color-brass: #86620A;
+  --color-brass-dark: #6B4E08;
   --color-brass-light: #D4A017;
-  --color-steel: #6B7280;
+  --color-steel: #5E6572;
   --color-steel-light: #9CA3AF;
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);

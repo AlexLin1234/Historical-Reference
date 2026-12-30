@@ -3,6 +3,7 @@
 import { Download } from 'lucide-react';
 import { useState } from 'react';
 import { useCollection } from '@/hooks/useCollection';
+import { backupName, downloadText } from '@/lib/download';
 
 export function ExportButton() {
   const { exportJSON, exportCSV } = useCollection();
@@ -10,15 +11,7 @@ export function ExportButton() {
 
   const handleExport = (format: 'json' | 'csv') => {
     const data = format === 'json' ? exportJSON() : exportCSV();
-    const blob = new Blob([data], { type: format === 'json' ? 'application/json' : 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `reenactors-collection-${new Date().toISOString().split('T')[0]}.${format}`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    downloadText(data, backupName(format), format === 'json' ? 'application/json' : 'text/csv;charset=utf-8');
     setIsOpen(false);
   };
 
@@ -27,7 +20,7 @@ export function ExportButton() {
       <button
         onClick={() => setIsOpen(!isOpen)}
         aria-expanded={isOpen}
-        className="flex items-center gap-2 rounded-lg bg-brass px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-brass-light dark:bg-brass-light dark:text-ink dark:hover:bg-brass"
+        className="flex items-center gap-2 rounded-lg bg-brass px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-brass-dark dark:bg-brass-light dark:text-ink dark:hover:bg-brass-light/80"
       >
         <Download size={16} />
         Export

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { ArtifactImage } from './ArtifactImage';
 
@@ -13,6 +13,8 @@ interface ImageViewerProps {
 export function ImageViewer({ primaryImage, additionalImages, alt }: ImageViewerProps) {
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  const closer = useRef<HTMLButtonElement>(null);
 
   const allImages = [...new Set([primaryImage, ...additionalImages].filter(Boolean) as string[])];
 
@@ -20,13 +22,21 @@ export function ImageViewer({ primaryImage, additionalImages, alt }: ImageViewer
     if (!isModalOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setIsModalOpen(false);
+      // The close button is the only control: keep focus inside the viewer.
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        closer.current?.focus();
+      }
     };
     window.addEventListener('keydown', onKey);
     const previous = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+    const back = opener.current;
     return () => {
       window.removeEventListener('keydown', onKey);
       document.body.style.overflow = previous;
+      // Return focus to the image that opened the viewer.
+      back?.focus();
     };
   }, [isModalOpen]);
 
@@ -44,6 +54,7 @@ export function ImageViewer({ primaryImage, additionalImages, alt }: ImageViewer
   return (
     <div className="space-y-4">
       <button
+        ref={opener}
         type="button"
         className="block aspect-square w-full cursor-zoom-in overflow-hidden rounded-lg bg-steel/10 dark:bg-steel-light/10"
         onClick={() => setIsModalOpen(true)}
@@ -82,6 +93,7 @@ export function ImageViewer({ primaryImage, additionalImages, alt }: ImageViewer
           onClick={() => setIsModalOpen(false)}
         >
           <button
+            ref={closer}
             type="button"
             autoFocus
             aria-label="Close"

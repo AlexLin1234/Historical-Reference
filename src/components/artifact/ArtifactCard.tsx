@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/Badge';
 import { ArtifactImage } from './ArtifactImage';
 import { MUSEUM_LABELS } from '@/lib/constants';
 import { useCollection } from '@/hooks/useCollection';
+import { AddToKitMenu } from './AddToKitMenu';
 
 interface ArtifactCardProps {
   artifact: NormalizedArtifact;
@@ -21,9 +22,9 @@ export function ArtifactCard({ artifact }: ArtifactCardProps) {
   const saved = isSaved(artifact.id);
 
   return (
-    <div className="group relative overflow-hidden rounded-lg border border-black/10 bg-white transition-all hover:shadow-lg dark:border-white/10 dark:bg-ink">
+    <div className="group relative rounded-lg border border-black/10 bg-white transition-all hover:shadow-lg dark:border-white/10 dark:bg-ink">
       <Link href={artifactHref(artifact)} className="block">
-        <div className="aspect-square overflow-hidden bg-steel/10 dark:bg-steel-light/10">
+        <div className="aspect-square overflow-hidden rounded-t-lg bg-steel/10 dark:bg-steel-light/10">
           <ArtifactImage
             src={artifact.primaryImageSmall || artifact.primaryImage}
             alt={artifact.title}
@@ -46,6 +47,8 @@ export function ArtifactCard({ artifact }: ArtifactCardProps) {
           </div>
         </div>
       </Link>
+
+      <AddToKitMenu artifact={artifact} />
 
       <button
         type="button"

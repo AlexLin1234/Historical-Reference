@@ -41,28 +41,6 @@ export const CATEGORIES: Category[] = [
   { value: 'prints', label: 'Prints & Drawings' },
 ];
 
-export const MET_DEPARTMENTS: Record<string, number> = {
-  'American Decorative Arts': 1,
-  'Ancient Near Eastern Art': 3,
-  'Arms and Armor': 4,
-  'Arts of Africa, Oceania, and the Americas': 5,
-  'Asian Art': 6,
-  'The Cloisters': 7,
-  'Costume Institute': 8,
-  'Drawings and Prints': 9,
-  'Egyptian Art': 10,
-  'European Paintings': 11,
-  'European Sculpture and Decorative Arts': 12,
-  'Greek and Roman Art': 13,
-  'Islamic Art': 14,
-  'The Robert Lehman Collection': 15,
-  'The Libraries': 16,
-  'Medieval Art': 17,
-  'Musical Instruments': 18,
-  'Photographs': 19,
-  'Modern Art': 21,
-};
-
 export interface SourceInfo {
   id: MuseumSource;
   label: string;
@@ -94,6 +72,7 @@ export const SEARCH_SOURCES: SourceInfo[] = [
   { id: 'smk', label: 'SMK – National Gallery of Denmark', shortLabel: 'SMK', dialect: 'uk', citation: 'Statens Museum for Kunst (SMK), Copenhagen', holds: 'pictures' },
   { id: 'wellcome', label: 'Wellcome Collection', shortLabel: 'Wellcome', dialect: 'uk', citation: 'Wellcome Collection, London', holds: 'pictures' },
   { id: 'ksamsok', label: 'K-samsök (Swedish museums)', shortLabel: 'K-samsök', dialect: 'uk', citation: 'K-samsök, Swedish National Heritage Board', holds: 'objects' },
+  { id: 'princeton', label: 'Princeton University Art Museum', shortLabel: 'Princeton', dialect: 'us', citation: 'Princeton University Art Museum' },
   { id: 'loc', label: 'Library of Congress', shortLabel: 'LoC', dialect: 'us', citation: 'Library of Congress, Washington, DC', holds: 'pictures', optIn: true },
 ];
 
@@ -112,57 +91,84 @@ export const MUSEUM_CITATIONS: Record<string, string> = Object.fromEntries(
   SEARCH_SOURCES.map((s) => [s.id, s.citation])
 );
 
-// Famous museums for web scraping (no public API)
+/**
+ * Museums without a public API whose object pages can be read with the
+ * scraper. Search on the museum's own site, then paste one object's page
+ * address: a results page lists many objects and would be read as one.
+ * Keep the hosts in step with ALLOWED_DOMAINS in the firecrawl-scrape function.
+ */
 export const SCRAPABLE_MUSEUMS = [
   {
     name: 'British Museum',
-    baseUrl: 'https://www.britishmuseum.org',
+    host: 'www.britishmuseum.org',
     searchUrl: 'https://www.britishmuseum.org/collection/search?keyword=',
+    example: 'https://www.britishmuseum.org/collection/object/H_1939-1010-93',
     description: '8 million works - Ancient Egypt, Greece, Rome, Medieval Europe',
   },
   {
     name: 'Louvre Museum',
-    baseUrl: 'https://collections.louvre.fr',
+    host: 'collections.louvre.fr',
     searchUrl: 'https://collections.louvre.fr/en/recherche?q=',
+    example: 'https://collections.louvre.fr/en/ark:/53355/cl010101048',
     description: '615,000+ works including ancient civilizations',
   },
   {
-    name: 'Smithsonian National Museum',
-    baseUrl: 'https://americanhistory.si.edu',
+    name: 'Smithsonian National Museum of American History',
+    host: 'americanhistory.si.edu',
     searchUrl: 'https://americanhistory.si.edu/search?edan_q=',
+    example: 'https://americanhistory.si.edu/collections/object/nmah_438291',
     description: 'American cultural artifacts, military items, textiles',
   },
   {
     name: 'National Gallery (UK)',
-    baseUrl: 'https://www.nationalgallery.org.uk',
+    host: 'www.nationalgallery.org.uk',
     searchUrl: 'https://www.nationalgallery.org.uk/paintings/search?q=',
+    example: 'https://www.nationalgallery.org.uk/paintings/hans-holbein-the-younger-the-ambassadors',
     description: '2,300 paintings from 13th-19th century',
   },
   {
     name: 'Rijksmuseum',
-    baseUrl: 'https://www.rijksmuseum.nl',
+    host: 'www.rijksmuseum.nl',
     searchUrl: 'https://www.rijksmuseum.nl/en/search?q=',
+    example: 'https://www.rijksmuseum.nl/en/collection/SK-C-5',
     description: 'Dutch Golden Age art, Rembrandt, decorative arts',
   },
   {
     name: 'Museum of Fine Arts Boston',
-    baseUrl: 'https://collections.mfa.org',
+    host: 'collections.mfa.org',
     searchUrl: 'https://collections.mfa.org/search/Collections?keyword=',
+    example: 'https://collections.mfa.org/objects/31220',
     description: '500,000+ works - ancient world, textiles, arms & armor',
   },
   {
-    name: 'The Wallace Collection',
-    baseUrl: 'https://wallacelive.wallacecollection.org',
-    searchUrl: 'https://wallacelive.wallacecollection.org/eMP/eMuseumPlus',
-    description: 'European arms & armor, medieval to 19th century',
-  },
-  {
     name: 'Royal Armouries (UK)',
-    baseUrl: 'https://collections.royalarmouries.org',
+    host: 'collections.royalarmouries.org',
     searchUrl: 'https://collections.royalarmouries.org/search?query=',
+    example: 'https://collections.royalarmouries.org/object/rac-object-1234.html',
     description: 'World-class arms & armor, medieval weapons',
   },
 ];
+
+/** The scrapable museum an object-page address belongs to, if any. */
+export function scrapableMuseumFor(url: string): (typeof SCRAPABLE_MUSEUMS)[number] | null {
+  try {
+    const parsed = new URL(url.trim());
+    if (parsed.protocol !== 'https:') return null;
+    return SCRAPABLE_MUSEUMS.find((m) => m.host === parsed.hostname) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Address paths that are search or listing pages, not one object. */
+export function looksLikeResultsPage(url: string): boolean {
+  try {
+    const { pathname, search } = new URL(url.trim());
+    return /\/(search|recherche|zoeken)\b/i.test(pathname) || /[?&](q|keyword|query|edan_q)=/i.test(search);
+  } catch {
+    return false;
+  }
+}
 
 /** Results requested from each museum per page. */
 export const DEFAULT_PAGE_SIZE = 15;

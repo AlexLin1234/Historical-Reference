@@ -31,7 +31,7 @@ export default function KitsPage() {
         {!creating && (
           <button
             onClick={() => setCreating(true)}
-            className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-brass px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-brass-light dark:bg-brass-light dark:text-ink dark:hover:bg-brass"
+            className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-brass px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-brass-dark dark:bg-brass-light dark:text-ink dark:hover:bg-brass-light/80"
           >
             <Plus size={16} />
             New impression

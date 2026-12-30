@@ -1,7 +1,7 @@
 'use client';
 
 import { CalendarRange, X } from 'lucide-react';
-import type { AggregatedSearchResults, SearchFilters } from '@/types/artifact';
+import type { AggregatedSearchResults, MuseumSource, SearchFilters } from '@/types/artifact';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { ErrorMessage } from '@/components/ui/ErrorMessage';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -16,7 +16,7 @@ interface SearchResultsProps {
   hasQuery: boolean;
   currentPage: number;
   onPageChange: (page: number) => void;
-  onRetry?: () => void;
+  onRetry?: (source?: MuseumSource) => void;
   onSearch: (update: Partial<SearchFilters>) => void;
 }
 
@@ -59,6 +59,17 @@ export function SearchResults({
   const failures = results.errors.filter((e) => !e.notConfigured);
   const notSetUp = results.errors.filter((e) => e.notConfigured);
   const { interpretation } = results;
+  // A date typed into the query becomes a real filter when the words change.
+  const keptDate =
+    filters.timePeriod ??
+    (interpretation.dateRange
+      ? {
+          label: interpretation.dateRange.label,
+          startYear: interpretation.dateRange.startYear,
+          endYear: interpretation.dateRange.endYear,
+        }
+      : null);
+  const label = (source: string) => MUSEUM_LABELS[source as keyof typeof MUSEUM_LABELS] ?? source;
 
   // Each page asks every museum for its own page N, so the number of pages is
   // set by the museum with the most results, not by the sum.
@@ -70,20 +81,30 @@ export function SearchResults({
 
   return (
     <div className="space-y-6">
+      <p className="sr-only" role="status" aria-live="polite">
+        {results.pending.length > 0
+          ? `Searching; ${artifacts.length} results so far`
+          : `Search finished: ${artifacts.length} results on page ${currentPage}`}
+      </p>
+
       {failures.length > 0 && (
-        <div className="space-y-2">
-          {failures.map((error) => (
-            <ErrorMessage
-              key={error.source}
-              message={
-                results.results.length === 0 && failures.length === 1
-                  ? error.message
-                  : `${MUSEUM_LABELS[error.source] ?? error.source} could not be searched: ${error.message}`
-              }
-              onRetry={onRetry}
-            />
-          ))}
-        </div>
+        <ErrorMessage
+          message={
+            results.results.length === 0 && failures.length === 1 && results.pending.length === 0
+              ? failures[0].message
+              : `Not searched: ${failures.map((e) => label(e.source)).join(', ')}`
+          }
+          details={failures.length > 1 || results.results.length > 0 ? failures.map((e) => ({ text: `${label(e.source)}: ${e.message}`, onRetry: onRetry && failures.length > 1 ? () => onRetry(e.source) : undefined })) : undefined}
+          retryLabel={failures.length === 1 ? 'Try again' : `Try these ${failures.length} again`}
+          onRetry={onRetry && (() => onRetry())}
+        />
+      )}
+
+      {results.pending.length > 0 && (
+        <p className="flex items-center gap-2 text-sm text-steel dark:text-steel-light">
+          <LoadingSpinner size={16} />
+          Still waiting for {results.pending.map((s) => SHORT.get(s) ?? s).join(', ')}
+        </p>
       )}
 
       {interpretation.dateFromQuery && interpretation.dateRange && (
@@ -109,7 +130,7 @@ export function SearchResults({
           Did you mean{' '}
           <button
             type="button"
-            onClick={() => onSearch({ query: results.didYouMean! })}
+            onClick={() => onSearch({ query: results.didYouMean!, literal: false, timePeriod: keptDate })}
             className="font-semibold text-brass underline-offset-2 hover:underline dark:text-brass-light"
           >
             {results.didYouMean}
@@ -118,7 +139,7 @@ export function SearchResults({
         </p>
       )}
 
-      {artifacts.length === 0 && results.results.length > 0 && (
+      {artifacts.length === 0 && results.results.length > 0 && results.pending.length === 0 && (
         <EmptyState
           title={totalResults > 0 ? 'Nothing on this page matches your filters' : 'No results found'}
           description={
@@ -173,21 +194,7 @@ export function SearchResults({
               <button
                 key={term}
                 type="button"
-                onClick={() =>
-                  onSearch({
-                    query: term,
-                    // Keep a date that was typed into the query as a real filter.
-                    timePeriod:
-                      filters.timePeriod ??
-                      (interpretation.dateRange
-                        ? {
-                            label: interpretation.dateRange.label,
-                            startYear: interpretation.dateRange.startYear,
-                            endYear: interpretation.dateRange.endYear,
-                          }
-                        : null),
-                  })
-                }
+                onClick={() => onSearch({ query: term, timePeriod: keptDate })}
                 className={chipClass}
               >
                 {term}
@@ -200,7 +207,7 @@ export function SearchResults({
       {notSetUp.length > 0 && (
         <p className="text-xs text-steel dark:text-steel-light">
           Not searched (no API key set on this server):{' '}
-          {notSetUp.map((e) => MUSEUM_LABELS[e.source] ?? e.source).join(', ')}
+          {notSetUp.map((e) => label(e.source)).join(', ')}
         </p>
       )}
 
